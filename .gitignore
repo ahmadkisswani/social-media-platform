@@ -1,0 +1,56 @@
+# JWT Keys - NEVER COMMIT PRIVATE KEYS
+keys/jwt-private.key
+keys/*.key
+
+# Environment files with secrets
+.env
+.env.local
+.env.*.local
+backend/*/src/main/resources/application-local.yml
+
+# Build artifacts
+**/target/
+**/build/
+**/out/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDE
+.vscode/
+.idea/
+*.iml
+*.ipr
+*.iws
+.settings/
+.project
+.classpath
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Logs
+**/logs/
+*.log
+
+# Docker
+.dockerignore
+
+# MinIO data (if mounted locally)
+**/minio-data/
+**/data/
+
+# PostgreSQL data (if mounted locally)
+**/postgres-*-data/
+
+# Temp files
+*.tmp
+*.temp
+.cache/
+
+# Maven wrapper
+.mvn/wrapper/maven-wrapper.jar
