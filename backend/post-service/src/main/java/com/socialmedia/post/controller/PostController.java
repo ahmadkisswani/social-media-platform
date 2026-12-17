@@ -3,6 +3,7 @@ package com.socialmedia.post.controller;
 import com.socialmedia.post.dto.CreatePostRequest;
 import com.socialmedia.post.dto.PostDto;
 import com.socialmedia.post.service.PostService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +21,7 @@ public class PostController {
     
     @PostMapping
     public ResponseEntity<PostDto> createPost(
-            @RequestPart("post") CreatePostRequest request,
+            @RequestPart("post") @Valid CreatePostRequest request,
             @RequestPart(value = "image", required = false) MultipartFile image) {
         Long userId = (Long) org.springframework.web.context.request.RequestContextHolder
             .currentRequestAttributes().getAttribute("userId", 0);

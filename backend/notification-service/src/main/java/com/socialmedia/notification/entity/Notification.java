@@ -8,7 +8,11 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "notifications")
+@Table(
+    name = "notifications",
+    uniqueConstraints = @UniqueConstraint(name = "uk_notifications_event_key", columnNames = "event_key"),
+    indexes = @Index(name = "idx_notifications_user_id_id", columnList = "user_id, id")
+)
 @Data
 @Builder
 @NoArgsConstructor
@@ -18,6 +22,10 @@ public class Notification {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     
+    /** Identifies the source event; makes event handling idempotent. */
+    @Column(name = "event_key", length = 120)
+    private String eventKey;
+
     @Column(nullable = false)
     private Long userId; // Notification recipient
     

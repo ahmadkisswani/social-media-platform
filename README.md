@@ -23,8 +23,8 @@ A complete microservices-based social media platform built with Spring Boot and 
 
 ```bash
 # Generate JWT keys
-openssl genrsa -out keys/jwt-private.key 2048
-openssl rsa -in keys/jwt-private.key -pubout -out keys/jwt-public.key
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out keys/jwt-private.key
+openssl pkey -in keys/jwt-private.key -pubout -out keys/jwt-public.key
 
 # Build and start all services
 docker-compose up --build

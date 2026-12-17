@@ -1,86 +1,57 @@
 package com.socialmedia.notification.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.socialmedia.notification.entity.Notification;
 import com.socialmedia.notification.repository.NotificationRepository;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class NotificationService {
-    
+
+    static final int MAX_PAGE_SIZE = 50;
+
     private final NotificationRepository notificationRepository;
-    
-    // Consume POST_CREATED events
-    @KafkaListener(topics = "post-created", groupId = "notification-service")
+
+    /** @return true if a new notification was stored, false if the event was a duplicate */
     @Transactional
-    public void handlePostCreated(JsonNode event) {
-        try {
-            Long postId = event.get("postId").asLong();
-            Long authorId = event.get("userId").asLong();
-            
-            log.info("Processing POST_CREATED notification: postId={}, authorId={}", postId, authorId);
-            
-            // Create notification for post author (you could also notify followers here)
-            Notification notification = Notification.builder()
-                .userId(authorId)
-                .type("POST_CREATED")
-                .sourceUserId(authorId)
-                .postId(postId)
-                .message("Your post was created successfully")
-                .build();
-            
-            notificationRepository.save(notification);
-            log.info("Notification created for post: {}", postId);
-            
-        } catch (Exception e) {
-            log.error("Failed to process POST_CREATED notification", e);
-        }
+    public boolean notifyPostCreated(long postId, long authorId) {
+        return notificationRepository.insertIfAbsent(
+                "POST_CREATED:" + postId,
+                authorId, "POST_CREATED", authorId, postId,
+                "Your post was created successfully") == 1;
     }
-    
-    // Consume USER_FOLLOWED events
-    @KafkaListener(topics = "user-followed", groupId = "notification-service")
+
+    /**
+     * One notification per follower/followed pair, so follow, unfollow and
+     * follow again does not spam the user.
+     */
     @Transactional
-    public void handleUserFollowed(JsonNode event) {
-        try {
-            Long followerId = event.get("followerId").asLong();
-            Long followedId = event.get("followedId").asLong();
-            
-            log.info("Processing USER_FOLLOWED notification: {} followed {}", followerId, followedId);
-            
-            // Notify the followed user
-            Notification notification = Notification.builder()
-                .userId(followedId)
-                .type("USER_FOLLOWED")
-                .sourceUserId(followerId)
-                .message("You have a new follower")
-                .build();
-            
-            notificationRepository.save(notification);
-            log.info("Notification created for user follow: {} -> {}", followerId, followedId);
-            
-        } catch (Exception e) {
-            log.error("Failed to process USER_FOLLOWED notification", e);
-        }
+    public boolean notifyUserFollowed(long followerId, long followedId) {
+        return notificationRepository.insertIfAbsent(
+                "USER_FOLLOWED:" + followerId + ":" + followedId,
+                followedId, "USER_FOLLOWED", followerId, null,
+                "You have a new follower") == 1;
     }
-    
-    // Get notifications with cursor-based pagination
-    public List<Notification> getNotifications(Long userId, Long lastNotificationId, int limit) {
-        if (lastNotificationId != null) {
-            return notificationRepository.findByUserIdAndIdLessThanOrderByCreatedAtDesc(
-                userId, lastNotificationId, org.springframework.data.domain.PageRequest.of(0, limit)
-            );
-        } else {
-            return notificationRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
-                .limit(limit)
-                .collect(java.util.stream.Collectors.toList());
-        }
+
+    /**
+     * One page of notifications, newest first.
+     *
+     * @param cursor id of the last notification from the previous page, or null for the first page
+     */
+    @Transactional(readOnly = true)
+    public List<Notification> getNotifications(Long userId, Long cursor, int limit) {
+        Pageable page = PageRequest.of(0, clampPageSize(limit));
+        return cursor == null
+                ? notificationRepository.findByUserIdOrderByIdDesc(userId, page)
+                : notificationRepository.findByUserIdAndIdLessThanOrderByIdDesc(userId, cursor, page);
+    }
+
+    static int clampPageSize(int limit) {
+        return Math.max(1, Math.min(limit, MAX_PAGE_SIZE));
     }
 }
