@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CURRENT_USER_KEY } from '../hooks/useCurrentUser';
 import { apiService } from '../services/api';
 import { LoginRequest } from '../types';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [formData, setFormData] = useState<LoginRequest>({
     username: '',
     password: '',
@@ -14,7 +16,9 @@ export default function LoginPage() {
   
   const loginMutation = useMutation({
     mutationFn: (data: LoginRequest) => apiService.login(data),
-    onSuccess: () => {
+    onSuccess: (user) => {
+      // The session cookies are set; remember who is logged in and go to the feed.
+      queryClient.setQueryData(CURRENT_USER_KEY, user);
       navigate('/');
     },
     onError: (error: any) => {

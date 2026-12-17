@@ -4,56 +4,99 @@ server:
 spring:
   application:
     name: api-gateway
-  
+
+  data:
+    redis:
+      host: ${SPRING_REDIS_HOST:localhost}
+      port: ${SPRING_REDIS_PORT:6379}
+
   cloud:
     gateway:
+      globalcors:
+        cors-configurations:
+          '[/api/**]':
+            allowedOrigins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+            allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+            allowedHeaders: [Content-Type, Authorization]
+            allowCredentials: true
+            maxAge: 3600
+
+      # Routes are matched in this order: the specific rate-limited ones come first.
       routes:
+        # Login, register and refresh: 5 requests per minute per IP (burst 5, then 1 every 12 s).
+        - id: auth-credentials
+          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/auth/login,/api/auth/register,/api/auth/refresh
+          filters:
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@ipKeyResolver}"
+                redis-rate-limiter.replenishRate: 1
+                redis-rate-limiter.burstCapacity: 60
+                redis-rate-limiter.requestedTokens: 12
+
         - id: auth-service
           uri: ${AUTH_SERVICE_URL:http://localhost:8081}
           predicates:
             - Path=/api/auth/**
+
+        # Writes: 60 requests per minute per user.
+        - id: user-service-writes
+          uri: ${USER_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/users/**
+            - Method=POST,PUT,PATCH,DELETE
           filters:
-            - StripPrefix=0
-        
+            - AuthenticationFilter
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@userKeyResolver}"
+                redis-rate-limiter.replenishRate: 1
+                redis-rate-limiter.burstCapacity: 60
+                redis-rate-limiter.requestedTokens: 1
+
         - id: user-service
           uri: ${USER_SERVICE_URL:http://localhost:8082}
           predicates:
             - Path=/api/users/**
           filters:
-            - StripPrefix=0
-            - name: AuthenticationFilter
+            - AuthenticationFilter
+
+        - id: post-service-writes
+          uri: ${POST_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/posts/**
+            - Method=POST,PUT,PATCH,DELETE
+          filters:
+            - AuthenticationFilter
+            - name: RequestRateLimiter
               args:
-                publicKeyPath: ${JWT_PUBLIC_KEY_PATH:/app/keys/jwt-public.key}
-        
+                key-resolver: "#{@userKeyResolver}"
+                redis-rate-limiter.replenishRate: 1
+                redis-rate-limiter.burstCapacity: 60
+                redis-rate-limiter.requestedTokens: 1
+
         - id: post-service
           uri: ${POST_SERVICE_URL:http://localhost:8083}
           predicates:
             - Path=/api/posts/**
           filters:
-            - StripPrefix=0
-            - name: AuthenticationFilter
-              args:
-                publicKeyPath: ${JWT_PUBLIC_KEY_PATH:/app/keys/jwt-public.key}
-        
+            - AuthenticationFilter
+
         - id: feed-service
           uri: ${FEED_SERVICE_URL:http://localhost:8084}
           predicates:
             - Path=/api/feed/**
           filters:
-            - StripPrefix=0
-            - name: AuthenticationFilter
-              args:
-                publicKeyPath: ${JWT_PUBLIC_KEY_PATH:/app/keys/jwt-public.key}
-        
+            - AuthenticationFilter
+
         - id: notification-service
           uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
           predicates:
             - Path=/api/notifications/**
           filters:
-            - StripPrefix=0
-            - name: AuthenticationFilter
-              args:
-                publicKeyPath: ${JWT_PUBLIC_KEY_PATH:/app/keys/jwt-public.key}
+            - AuthenticationFilter
 
 jwt:
   public-key-path: ${JWT_PUBLIC_KEY_PATH:/app/keys/jwt-public.key}
@@ -61,8 +104,7 @@ jwt:
 logging:
   level:
     root: INFO
-    org.springframework.cloud.gateway: DEBUG
-    com.socialmedia: DEBUG
+    com.socialmedia: INFO
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
 
@@ -70,7 +112,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,gateway
+        include: health,info,metrics
   endpoint:
     health:
-      show-details: always
+      show-details: never

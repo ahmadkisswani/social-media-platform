@@ -21,7 +21,8 @@ export interface AuthResponse {
 export interface User {
   id: number;
   username: string;
-  email: string;
+  /** Only present on your own profile. */
+  email?: string;
   fullName?: string;
   bio?: string;
   profilePictureUrl?: string;

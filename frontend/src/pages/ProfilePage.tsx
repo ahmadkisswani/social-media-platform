@@ -3,11 +3,14 @@ import { useParams } from 'react-router-dom';
 import { apiService } from '../services/api';
 import { User, Post } from '../types';
 import PostCard from '../components/PostCard';
+import { useCurrentUser } from '../hooks/useCurrentUser';
 
 export default function ProfilePage() {
   const { id } = useParams<{ id: string }>();
   const userId = parseInt(id!);
   const queryClient = useQueryClient();
+  const { data: me } = useCurrentUser();
+  const isOwnProfile = me?.id === userId;
   
   const { data: user, isLoading: userLoading } = useQuery<User>({
     queryKey: ['user', userId],
@@ -20,14 +23,14 @@ export default function ProfilePage() {
   });
   
   const followMutation = useMutation({
-    mutationFn: () => apiService.followUser(userId, 1), // TODO: Get current user ID
+    mutationFn: () => apiService.followUser(userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['user', userId] });
     },
   });
   
   const unfollowMutation = useMutation({
-    mutationFn: () => apiService.unfollowUser(userId, 1), // TODO: Get current user ID
+    mutationFn: () => apiService.unfollowUser(userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['user', userId] });
     },
@@ -53,7 +56,7 @@ export default function ProfilePage() {
             </div>
           </div>
           
-          {user.isFollowing ? (
+          {isOwnProfile ? null : user.isFollowing ? (
             <button
               onClick={() => unfollowMutation.mutate()}
               className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
