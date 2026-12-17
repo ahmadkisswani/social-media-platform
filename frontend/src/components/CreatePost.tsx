@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { User } from '../types';
 
 interface CreatePostProps {
   onSubmit: (content: string, image?: File) => void;

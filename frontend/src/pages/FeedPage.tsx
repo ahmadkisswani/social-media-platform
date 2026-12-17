@@ -1,7 +1,6 @@
 import { useState, useCallback } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiService } from '../services/api';
-import { FeedItem } from '../types';
 import PostCard from '../components/PostCard';
 import CreatePost from '../components/CreatePost';
 import LoadingSkeleton from '../components/LoadingSkeleton';

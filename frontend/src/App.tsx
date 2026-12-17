@@ -1,12 +1,10 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { apiService } from './services/api';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import FeedPage from './pages/FeedPage';
 import ProfilePage from './pages/ProfilePage';
 import Navbar from './components/Navbar';
-import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 
 function App() {
   const { data: user, isLoading } = useQuery({

@@ -38,7 +38,7 @@ public class AuthController {
     
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletResponse response) {
-        javax.servlet.http.Cookie cookie = new javax.servlet.http.Cookie("JWT_TOKEN", null);
+        jakarta.servlet.http.Cookie cookie = new jakarta.servlet.http.Cookie("JWT_TOKEN", null);
         cookie.setHttpOnly(true);
         cookie.setSecure(false);
         cookie.setPath("/");

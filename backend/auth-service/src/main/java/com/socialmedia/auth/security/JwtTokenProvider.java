@@ -1,55 +1,38 @@
 package com.socialmedia.auth.security;
 
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.security.Keys;
-import lombok.extern.slf4j.Slf4j;
+import java.security.PrivateKey;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.security.Key;
-import java.security.PrivateKey;
-import java.security.PublicKey;
-import java.util.Date;
 
-@Slf4j
+/**
+ * Issues RS256 tokens signed with the RSA private key. Other services verify
+ * them with the public key only, so they can never issue tokens themselves.
+ */
 @Component
 public class JwtTokenProvider {
-    
-    @Value("${jwt.private-key-path}")
-    private String privateKeyPath;
-    
-    @Value("${jwt.public-key-path}")
-    private String publicKeyPath;
-    
-    @Value("${jwt.expiration:86400}")
-    private long jwtExpiration;
-    
-    private Key getSigningKey() {
-        try {
-            String keyContent = Files.readString(Paths.get(privateKeyPath))
-                .replaceAll("-----BEGIN (.*)-----", "")
-                .replaceAll("-----END (.*)-----", "")
-                .replaceAll("\\s", "");
-            byte[] keyBytes = java.util.Base64.getDecoder().decode(keyContent);
-            return Keys.hmacShaKeyFor(keyBytes);
-        } catch (Exception e) {
-            log.error("Failed to load private key", e);
-            throw new RuntimeException("Failed to load JWT private key", e);
-        }
+
+    private final PrivateKey privateKey;
+    private final Duration expiration;
+
+    public JwtTokenProvider(@Value("${jwt.private-key-path}") String privateKeyPath,
+                            @Value("${jwt.expiration:86400}") long expirationSeconds) {
+        // Loaded once at startup: a missing or bad key fails fast instead of on the first login.
+        this.privateKey = PemKeys.readPrivateKey(privateKeyPath);
+        this.expiration = Duration.ofSeconds(expirationSeconds);
     }
-    
+
     public String generateToken(Long userId, String username) {
-        Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + jwtExpiration * 1000);
-        
+        Instant now = Instant.now();
         return Jwts.builder()
-            .setSubject(username)
-            .claim("userId", userId)
-            .setIssuedAt(now)
-            .setExpiration(expiryDate)
-            .signWith(getSigningKey(), SignatureAlgorithm.HS512)
-            .compact();
+                .subject(username)
+                .claim("userId", userId)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(expiration)))
+                .signWith(privateKey, Jwts.SIG.RS256)
+                .compact();
     }
 }
