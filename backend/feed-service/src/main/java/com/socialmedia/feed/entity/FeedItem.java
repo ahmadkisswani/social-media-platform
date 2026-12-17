@@ -8,7 +8,11 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "feed_items")
+@Table(
+    name = "feed_items",
+    uniqueConstraints = @UniqueConstraint(name = "uk_feed_items_user_post", columnNames = {"user_id", "post_id"}),
+    indexes = @Index(name = "idx_feed_items_user_id_id", columnList = "user_id, id")
+)
 @Data
 @Builder
 @NoArgsConstructor

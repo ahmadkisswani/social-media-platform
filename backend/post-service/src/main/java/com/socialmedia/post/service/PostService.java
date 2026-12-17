@@ -1,6 +1,7 @@
 package com.socialmedia.post.service;
 
 import com.socialmedia.post.dto.CreatePostRequest;
+import com.socialmedia.post.dto.PostCreatedEvent;
 import com.socialmedia.post.dto.PostDto;
 import com.socialmedia.post.entity.Post;
 import com.socialmedia.post.repository.PostRepository;
@@ -11,6 +12,7 @@ import io.minio.PutObjectArgs;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +29,7 @@ import java.util.stream.Collectors;
 public class PostService {
     
     private final PostRepository postRepository;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final KafkaTemplate<String, PostCreatedEvent> kafkaTemplate;
     private final MinioClient minioClient;
     
     @Value("${minio.bucket-name:social-media-posts}")
@@ -37,7 +39,7 @@ public class PostService {
     private String minioEndpoint;
     
     private static final String POST_CREATED_TOPIC = "post-created";
-    private static final String POST_CACHE_KEY = "post:";
+    static final int MAX_PAGE_SIZE = 50;
     
     public PostDto createPost(CreatePostRequest request, Long userId, MultipartFile image) {
         String imageUrl = null;
@@ -48,7 +50,7 @@ public class PostService {
         
         Post post = Post.builder()
             .userId(userId)
-            .content(request.getContent())
+            .content(request.content())
             .imageUrl(imageUrl)
             .build();
         
@@ -63,23 +65,37 @@ public class PostService {
             imageUrl,
             savedPost.getCreatedAt()
         );
-        kafkaTemplate.send(POST_CREATED_TOPIC, event);
-        log.info("Published POST_CREATED event for post: {}", savedPost.getId());
+        // Keyed by author so all events of one author stay in order on one partition.
+        kafkaTemplate.send(POST_CREATED_TOPIC, String.valueOf(userId), event)
+            .whenComplete((result, ex) -> {
+                if (ex != null) {
+                    log.error("Failed to publish POST_CREATED for post {}", savedPost.getId(), ex);
+                } else {
+                    log.info("Published POST_CREATED for post {}", savedPost.getId());
+                }
+            });
         
         return mapToDto(savedPost);
     }
     
-    public List<PostDto> getUserPosts(Long userId, Long lastPostId, int limit) {
-        List<Post> posts;
-        if (lastPostId != null) {
-            posts = postRepository.findByIdLessThanOrderByIdDesc(lastPostId, 
-                org.springframework.data.domain.PageRequest.of(0, limit));
-        } else {
-            posts = postRepository.findByUserIdOrderByCreatedAtDesc(userId);
-        }
+    /**
+     * One page of an author's posts, newest first.
+     *
+     * @param cursor id of the last post from the previous page, or null for the first page
+     */
+    @Transactional(readOnly = true)
+    public List<PostDto> getUserPosts(Long userId, Long cursor, int limit) {
+        PageRequest page = PageRequest.of(0, clampPageSize(limit));
+        List<Post> posts = cursor == null
+            ? postRepository.findByUserIdOrderByIdDesc(userId, page)
+            : postRepository.findByUserIdAndIdLessThanOrderByIdDesc(userId, cursor, page);
         return posts.stream().map(this::mapToDto).collect(Collectors.toList());
     }
-    
+
+    static int clampPageSize(int limit) {
+        return Math.max(1, Math.min(limit, MAX_PAGE_SIZE));
+    }
+
     private String uploadImage(MultipartFile image) {
         try {
             boolean bucketExists = minioClient.bucketExists(
@@ -112,21 +128,7 @@ public class PostService {
     }
     
     private PostDto mapToDto(Post post) {
-        return PostDto.builder()
-            .id(post.getId())
-            .userId(post.getUserId())
-            .content(post.getContent())
-            .imageUrl(post.getImageUrl())
-            .createdAt(post.getCreatedAt())
-            .build();
+        return new PostDto(post.getId(), post.getUserId(), post.getContent(),
+            post.getImageUrl(), post.getCreatedAt());
     }
-    
-    // Kafka event DTO
-    public record PostCreatedEvent(Long postId, Long userId, String content, String imageUrl, LocalDateTime createdAt) {}
-    
-    // Request DTO
-    public record CreatePostRequest(String content) {}
-    
-    // Response DTO
-    public record PostDto(Long id, Long userId, String content, String imageUrl, LocalDateTime createdAt) {}
 }
