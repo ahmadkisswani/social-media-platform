@@ -91,6 +91,24 @@ services:
       timeout: 5s
       retries: 5
 
+  # PostgreSQL for Marketplace Service
+  postgres-market:
+    image: postgres:16-alpine
+    container_name: postgres-market
+    environment:
+      POSTGRES_DB: marketdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5437:5432"
+    volumes:
+      - postgres-market-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # Redis for caching
   redis:
     image: redis:7-alpine
@@ -331,6 +349,38 @@ services:
       timeout: 10s
       retries: 10
 
+  # Marketplace Service: cars and parts for sale or rent, photo galleries, buyer-seller chat
+  marketplace-service:
+    build:
+      context: ./backend/marketplace-service
+      dockerfile: Dockerfile
+    container_name: marketplace-service
+    depends_on:
+      postgres-market:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-market:5432/marketdb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_PUBLIC_KEY_PATH: /app/keys/jwt-public.key
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    ports:
+      - "8086:8086"
+    volumes:
+      - ./keys:/app/keys:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8086/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+
   # API Gateway
   api-gateway:
     build:
@@ -348,6 +398,8 @@ services:
         condition: service_healthy
       notification-service:
         condition: service_healthy
+      marketplace-service:
+        condition: service_healthy
       redis:
         condition: service_healthy
     environment:
@@ -359,6 +411,7 @@ services:
       POST_SERVICE_URL: http://post-service:8083
       FEED_SERVICE_URL: http://feed-service:8084
       NOTIFICATION_SERVICE_URL: http://notification-service:8085
+      MARKETPLACE_SERVICE_URL: http://marketplace-service:8086
     ports:
       - "8080:8080"
     volumes:
@@ -392,5 +445,6 @@ volumes:
   postgres-post-data:
   postgres-feed-data:
   postgres-notification-data:
+  postgres-market-data:
   redis-data:
   minio-data:

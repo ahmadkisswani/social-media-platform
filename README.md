@@ -9,6 +9,7 @@ A complete microservices-based social media platform built with Spring Boot and 
 - **Post Service** (port 8083): Create posts, image upload to MinIO
 - **Feed Service** (port 8084): Fan-out on write, cursor-based feed
 - **Notification Service** (port 8085): Event-driven notifications
+- **Marketplace Service** (port 8086): Cars and parts for sale or rent, photo galleries, buyer-seller chat
 - **API Gateway** (port 8080): Routing, JWT validation
 - **Frontend** (port 3000): React + TypeScript + Vite
 
@@ -101,7 +102,28 @@ Every post carries `likeCount`, `commentCount`, `likedByMe` and `editedAt`.
 ### Notifications
 - `GET /api/v1/notifications?lastNotificationId=Y&limit=20` - Your notifications
 
-Writes to users and posts are limited to 60 requests per minute per user. See [docs/adr/001-authentication.md](docs/adr/001-authentication.md) for the design.
+### Marketplace
+Cars and parts, for sale or for rent (only cars can be rented). No payments: buyers and sellers talk in the app, or by phone and WhatsApp if the seller adds a number, and meet in person.
+
+- `GET /api/v1/market/listings?category=car|part&kind=sale|rent&make=&partType=&q=&cursor=` - Browse active listings, newest first (keyset paging)
+- `POST /api/v1/market/listings` - List a car (make, model, year) or a part (title, type, condition, what it fits). Optional `phone` and `whatsapp`
+- `GET /api/v1/market/listings/mine` - Your listings
+- `GET /api/v1/market/listings/{id}` - One listing with its gallery
+- `PATCH /api/v1/market/listings/{id}` - Change price, city, description, phone (seller only)
+- `POST /api/v1/market/listings/{id}/close` - Sold, rented or withdrawn (seller only)
+- `POST /api/v1/market/listings/{id}/photos` - Add a photo (multipart `file`; JPEG, PNG or WebP by content, 5 MB, up to 8)
+- `PUT /api/v1/market/listings/{id}/photos/order` - New gallery order; the first is the cover
+- `DELETE /api/v1/market/listings/{id}/photos/{photoId}` - Remove a photo
+- `POST /api/v1/market/listings/{id}/messages` - Message the seller (starts or continues your conversation)
+- `GET /api/v1/market/conversations` - Your conversations, with an unread flag
+- `GET /api/v1/market/conversations/{id}/messages?after=` - Read a conversation (participants only); `after` returns only newer messages, for polling
+- `POST /api/v1/market/conversations/{id}/messages` - Reply
+
+Errors carry stable codes such as `listing.ownListing`, `listing.closed`, `listing.phone.invalid`, `photo.limit` and `photo.type`. See [ADR 004](docs/adr/004-marketplace.md).
+
+![Market on a computer](docs/screenshots/market-listing-desktop.png)
+
+Writes to users, posts and the marketplace are limited to 60 requests per minute per user. See [docs/adr/001-authentication.md](docs/adr/001-authentication.md) for the design.
 
 ## Features
 

@@ -84,6 +84,28 @@ spring:
           filters:
             - AuthenticationFilter
 
+        # Marketplace writes (listings, photos, messages): 60 per minute per user.
+        - id: marketplace-service-writes
+          uri: ${MARKETPLACE_SERVICE_URL:http://localhost:8086}
+          predicates:
+            - Path=/api/v1/market/**
+            - Method=POST,PUT,PATCH,DELETE
+          filters:
+            - AuthenticationFilter
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@userKeyResolver}"
+                redis-rate-limiter.replenishRate: 1
+                redis-rate-limiter.burstCapacity: 60
+                redis-rate-limiter.requestedTokens: 1
+
+        - id: marketplace-service
+          uri: ${MARKETPLACE_SERVICE_URL:http://localhost:8086}
+          predicates:
+            - Path=/api/v1/market/**
+          filters:
+            - AuthenticationFilter
+
         - id: feed-service
           uri: ${FEED_SERVICE_URL:http://localhost:8084}
           predicates:
