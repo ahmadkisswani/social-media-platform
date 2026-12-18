@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [api-gateway, auth-service, user-service, post-service, feed-service, notification-service]
+        service: [api-gateway, auth-service, user-service, post-service, feed-service, notification-service, marketplace-service]
     defaults:
       run:
         working-directory: backend/${{ matrix.service }}
@@ -77,6 +77,7 @@ jobs:
           - { image: post-service, context: backend/post-service }
           - { image: feed-service, context: backend/feed-service }
           - { image: notification-service, context: backend/notification-service }
+          - { image: marketplace-service, context: backend/marketplace-service }
           - { image: frontend, context: frontend }
     steps:
       - uses: actions/checkout@v4
