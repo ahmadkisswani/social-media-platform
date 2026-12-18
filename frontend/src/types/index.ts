@@ -42,7 +42,6 @@ export interface Post {
 
 export interface FeedItem {
   id: number;
-  userId: number;
   postId: number;
   authorId: number;
   content: string;
@@ -53,7 +52,6 @@ export interface FeedItem {
 
 export interface Notification {
   id: number;
-  userId: number;
   type: string;
   sourceUserId: number;
   postId?: number;

@@ -1,6 +1,6 @@
 package com.socialmedia.feed.controller;
 
-import com.socialmedia.feed.entity.FeedItem;
+import com.socialmedia.feed.dto.FeedItemDto;
 import com.socialmedia.feed.security.AuthenticatedUser;
 import com.socialmedia.feed.service.FeedService;
 import java.util.List;
@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/feed")
+@RequestMapping("/api/v1/feed")
 @RequiredArgsConstructor
 public class FeedController {
 
@@ -21,10 +21,12 @@ public class FeedController {
 
     /** The caller's own feed. There is no way to ask for someone else's. */
     @GetMapping
-    public ResponseEntity<List<FeedItem>> getMyFeed(
+    public ResponseEntity<List<FeedItemDto>> getMyFeed(
             @AuthenticationPrincipal AuthenticatedUser me,
             @RequestParam(required = false) Long lastFeedItemId,
             @RequestParam(defaultValue = "20") int limit) {
-        return ResponseEntity.ok(feedService.getFeed(me.id(), lastFeedItemId, limit));
+        return ResponseEntity.ok(feedService.getFeed(me.id(), lastFeedItemId, limit).stream()
+                .map(FeedItemDto::from)
+                .toList());
     }
 }

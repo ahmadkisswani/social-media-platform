@@ -31,7 +31,7 @@ public class FollowerClient {
         JsonNode response;
         try {
             response = webClient.get()
-                    .uri("/api/users/{id}/followers", userId)
+                    .uri("/api/v1/users/{id}/followers", userId)
                     .retrieve()
                     .bodyToMono(JsonNode.class)
                     .block(TIMEOUT);

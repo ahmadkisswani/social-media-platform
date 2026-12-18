@@ -13,7 +13,7 @@ class ApiService {
 
   constructor() {
     this.api = axios.create({
-      baseURL: '/api',
+      baseURL: '/api/v1',
       withCredentials: true, // tokens live in httpOnly cookies, never in JS
     });
 

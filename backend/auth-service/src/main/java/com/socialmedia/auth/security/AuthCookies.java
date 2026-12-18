@@ -16,7 +16,7 @@ public class AuthCookies {
 
     public static final String ACCESS_TOKEN = "JWT_TOKEN";
     public static final String REFRESH_TOKEN = "REFRESH_TOKEN";
-    private static final String REFRESH_PATH = "/api/auth";
+    private static final String REFRESH_PATH = "/api/v1/auth";
 
     private final boolean secure;
 
