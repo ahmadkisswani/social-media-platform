@@ -1,6 +1,6 @@
 package com.socialmedia.notification.controller;
 
-import com.socialmedia.notification.entity.Notification;
+import com.socialmedia.notification.dto.NotificationDto;
 import com.socialmedia.notification.security.AuthenticatedUser;
 import com.socialmedia.notification.service.NotificationService;
 import java.util.List;
@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/notifications")
+@RequestMapping("/api/v1/notifications")
 @RequiredArgsConstructor
 public class NotificationController {
 
@@ -21,10 +21,12 @@ public class NotificationController {
 
     /** The caller's own notifications, newest first. */
     @GetMapping
-    public ResponseEntity<List<Notification>> getMyNotifications(
+    public ResponseEntity<List<NotificationDto>> getMyNotifications(
             @AuthenticationPrincipal AuthenticatedUser me,
             @RequestParam(required = false) Long lastNotificationId,
             @RequestParam(defaultValue = "20") int limit) {
-        return ResponseEntity.ok(notificationService.getNotifications(me.id(), lastNotificationId, limit));
+        return ResponseEntity.ok(notificationService.getNotifications(me.id(), lastNotificationId, limit).stream()
+                .map(NotificationDto::from)
+                .toList());
     }
 }

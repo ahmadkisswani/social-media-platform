@@ -71,7 +71,7 @@ class GatewayAuthTest {
 
     @Test
     void validTokenForwardsTheVerifiedUserAndReplacesSpoofedHeaders() {
-        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/feed")
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/feed")
                 .header("Authorization", "Bearer " + token(AuthenticationFilter.ISSUER, 7))
                 .header(IdentityHeaders.USER_ID, "99"));
         AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
@@ -85,7 +85,7 @@ class GatewayAuthTest {
 
     @Test
     void missingTokenIs401AndNothingIsForwarded() {
-        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/feed")
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/feed")
                 .header(IdentityHeaders.USER_ID, "99"));
         AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
 
@@ -97,7 +97,7 @@ class GatewayAuthTest {
 
     @Test
     void wrongIssuerIs401() {
-        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/feed")
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/feed")
                 .header("Authorization", "Bearer " + token("someone-else", 7)));
         AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
 
@@ -109,7 +109,7 @@ class GatewayAuthTest {
 
     @Test
     void spoofedHeadersAreStrippedEvenOnPublicRoutes() {
-        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/auth/login")
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/auth/login")
                 .header(IdentityHeaders.USER_ID, "99")
                 .header(IdentityHeaders.USERNAME, "admin"));
         AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();

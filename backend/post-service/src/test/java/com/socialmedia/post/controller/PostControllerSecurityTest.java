@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import com.socialmedia.post.config.SecurityConfig;
 import com.socialmedia.post.dto.CreatePostRequest;
@@ -56,7 +58,7 @@ class PostControllerSecurityTest {
         when(postService.createPost(any(), eq(7L), isNull()))
                 .thenReturn(new PostDto(1L, 7L, "hello", null, LocalDateTime.now()));
 
-        mvc.perform(multipart("/api/posts").file(postPart("hello"))
+        mvc.perform(multipart("/api/v1/posts").file(postPart("hello"))
                         .header("X-User-Id", "99")
                         .header("Authorization", bearer(TestTokens.tokenFor(7, "alice"))))
                 .andExpect(status().isCreated());
@@ -66,7 +68,7 @@ class PostControllerSecurityTest {
 
     @Test
     void rejectsBlankContent() throws Exception {
-        mvc.perform(multipart("/api/posts").file(postPart(" "))
+        mvc.perform(multipart("/api/v1/posts").file(postPart(" "))
                         .header("Authorization", bearer(TestTokens.tokenFor(7, "alice"))))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(postService);
@@ -74,7 +76,7 @@ class PostControllerSecurityTest {
 
     @Test
     void cannotCreateWithoutToken() throws Exception {
-        mvc.perform(multipart("/api/posts").file(postPart("hello")))
+        mvc.perform(multipart("/api/v1/posts").file(postPart("hello")))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(postService);
     }
@@ -84,15 +86,37 @@ class PostControllerSecurityTest {
         doThrow(new ForbiddenException("You can only delete your own posts"))
                 .when(postService).deletePost(5L, 7L);
 
-        mvc.perform(delete("/api/posts/5").header("Authorization", bearer(TestTokens.tokenFor(7, "alice"))))
+        mvc.perform(delete("/api/v1/posts/5").header("Authorization", bearer(TestTokens.tokenFor(7, "alice"))))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     void authorCanDeleteOwnPost() throws Exception {
-        mvc.perform(delete("/api/posts/5").header("Authorization", bearer(TestTokens.tokenFor(7, "alice"))))
+        mvc.perform(delete("/api/v1/posts/5").header("Authorization", bearer(TestTokens.tokenFor(7, "alice"))))
                 .andExpect(status().isNoContent());
 
         verify(postService).deletePost(5L, 7L);
+    }
+
+    @Test
+    void forbiddenDeleteIsAProblemResponse() throws Exception {
+        doThrow(new ForbiddenException("You can only delete your own posts"))
+                .when(postService).deletePost(5L, 7L);
+
+        mvc.perform(delete("/api/v1/posts/5").header("Authorization", bearer(TestTokens.tokenFor(7, "alice"))))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("forbidden"))
+                .andExpect(jsonPath("$.detail").value("You can only delete your own posts"));
+    }
+
+    @Test
+    void invalidPostListsTheField() throws Exception {
+        mvc.perform(multipart("/api/v1/posts").file(postPart(" "))
+                        .header("Authorization", bearer(TestTokens.tokenFor(7, "alice"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation_failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("content"));
     }
 }

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
-@RequestMapping("/api/posts")
+@RequestMapping("/api/v1/posts")
 @RequiredArgsConstructor
 public class PostController {
 
@@ -34,7 +34,7 @@ public class PostController {
             @RequestPart("post") @Valid CreatePostRequest request,
             @RequestPart(value = "image", required = false) MultipartFile image) {
         PostDto post = postService.createPost(request, me.id(), image);
-        return ResponseEntity.created(URI.create("/api/posts/" + post.id())).body(post);
+        return ResponseEntity.created(URI.create("/api/v1/posts/" + post.id())).body(post);
     }
 
     @GetMapping("/{id}")

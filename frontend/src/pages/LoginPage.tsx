@@ -22,7 +22,7 @@ export default function LoginPage() {
       navigate('/');
     },
     onError: (error: any) => {
-      setError(error.response?.data?.error || 'Login failed');
+      setError(error.response?.data?.detail || 'Login failed');
     },
   });
   

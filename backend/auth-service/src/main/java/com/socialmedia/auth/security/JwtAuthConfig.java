@@ -40,14 +40,14 @@ public class JwtAuthConfig {
 
     /**
      * Authorization header first, then the httpOnly cookie, and only for
-     * {@code /api/auth/me}. Login, refresh and logout must keep working when the
+     * {@code /api/v1/auth/me}. Login, refresh and logout must keep working when the
      * browser still sends an expired access token.
      */
     @Bean
     public BearerTokenResolver bearerTokenResolver() {
         DefaultBearerTokenResolver header = new DefaultBearerTokenResolver();
         return request -> {
-            if (!"/api/auth/me".equals(request.getRequestURI())) {
+            if (!"/api/v1/auth/me".equals(request.getRequestURI())) {
                 return null;
             }
             String token = header.resolve(request);

@@ -24,7 +24,7 @@ export default function RegisterPage() {
       navigate('/');
     },
     onError: (error: any) => {
-      setError(error.response?.data?.error || 'Registration failed');
+      setError(error.response?.data?.detail || 'Registration failed');
     },
   });
   

@@ -3,7 +3,7 @@ package com.socialmedia.user.dto;
 import java.time.LocalDateTime;
 
 /**
- * Public profile. Email is only included for the owner ({@code GET /api/users/me}).
+ * Public profile. Email is only included for the owner ({@code GET /api/v1/users/me}).
  */
 public record UserDto(
         Long id,

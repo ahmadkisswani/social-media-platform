@@ -55,33 +55,35 @@ npm run dev
 
 The caller is always taken from the verified access token. No endpoint accepts a user id for "who am I".
 
-### Auth
-- `POST /api/auth/register` - Register (sets the session cookies)
-- `POST /api/auth/login` - Login (sets the session cookies)
-- `POST /api/auth/refresh` - New access token; rotates the refresh token
-- `POST /api/auth/logout` - Ends the session (revokes the refresh token)
-- `GET /api/auth/me` - The logged-in user
+Every path starts with `/api/v1`. Errors are always `application/problem+json` (RFC 7807): `type`, `title`, `status`, `detail` and a stable `code` such as `validation_failed`, `not_found` or `forbidden`; validation errors add an `errors` list with each field. Each service publishes its OpenAPI spec at `/v3/api-docs` and Swagger UI at `/swagger-ui.html`.
 
-Sessions use two httpOnly cookies: a 15-minute RS256 access token (`JWT_TOKEN`) and a 14-day opaque refresh token (`REFRESH_TOKEN`, only sent to `/api/auth`). Login, register and refresh are limited to 5 requests per minute per IP.
+### Auth
+- `POST /api/v1/auth/register` - Register (sets the session cookies)
+- `POST /api/v1/auth/login` - Login (sets the session cookies)
+- `POST /api/v1/auth/refresh` - New access token; rotates the refresh token
+- `POST /api/v1/auth/logout` - Ends the session (revokes the refresh token)
+- `GET /api/v1/auth/me` - The logged-in user
+
+Sessions use two httpOnly cookies: a 15-minute RS256 access token (`JWT_TOKEN`) and a 14-day opaque refresh token (`REFRESH_TOKEN`, only sent to `/api/v1/auth`). Login, register and refresh are limited to 5 requests per minute per IP.
 
 ### Users
-- `GET /api/users/me` - Your profile
-- `GET /api/users/{id}` - A profile (`isFollowing` is relative to you)
-- `GET /api/users/{id}/followers` - Followers
-- `POST /api/users/{id}/follow` - Follow
-- `DELETE /api/users/{id}/follow` - Unfollow
+- `GET /api/v1/users/me` - Your profile
+- `GET /api/v1/users/{id}` - A profile (`isFollowing` is relative to you)
+- `GET /api/v1/users/{id}/followers` - Followers
+- `POST /api/v1/users/{id}/follow` - Follow
+- `DELETE /api/v1/users/{id}/follow` - Unfollow
 
 ### Posts
-- `POST /api/posts` - Create a post as you (multipart: `post` JSON + optional `image`, JPEG/PNG/WebP/GIF up to 5 MB)
-- `GET /api/posts/{id}` - One post
-- `GET /api/posts/user/{userId}?lastPostId=X&limit=20` - A user's posts (keyset pagination)
-- `DELETE /api/posts/{id}` - Delete your own post (403 for anyone else's)
+- `POST /api/v1/posts` - Create a post as you (multipart: `post` JSON + optional `image`, JPEG/PNG/WebP/GIF up to 5 MB)
+- `GET /api/v1/posts/{id}` - One post
+- `GET /api/v1/posts/user/{userId}?lastPostId=X&limit=20` - A user's posts (keyset pagination)
+- `DELETE /api/v1/posts/{id}` - Delete your own post (403 for anyone else's)
 
 ### Feed
-- `GET /api/feed?lastFeedItemId=Y&limit=20` - Your feed
+- `GET /api/v1/feed?lastFeedItemId=Y&limit=20` - Your feed
 
 ### Notifications
-- `GET /api/notifications?lastNotificationId=Y&limit=20` - Your notifications
+- `GET /api/v1/notifications?lastNotificationId=Y&limit=20` - Your notifications
 
 Writes to users and posts are limited to 60 requests per minute per user. See [docs/adr/001-authentication.md](docs/adr/001-authentication.md) for the design.
 
