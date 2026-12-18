@@ -9,8 +9,10 @@ import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.socialmedia.post.entity.Comment;
 import com.socialmedia.post.entity.Post;
 import org.springframework.data.domain.PageRequest;
 import org.junit.jupiter.api.Test;
@@ -45,10 +47,16 @@ class SchemaMigrationTest {
         postRepository.save(Post.builder().userId(2L).content("someone else").build());
         postRepository.flush();
 
-        assertThat(postRepository.findByUserIdOrderByIdDesc(1L, PageRequest.of(0, 10)))
+        assertThat(postRepository.findActiveByAuthor(1L, PageRequest.of(0, 10)))
                 .extracting(Post::getContent).containsExactly("second", "first");
-        assertThat(postRepository.findByUserIdAndIdLessThanOrderByIdDesc(1L, second.getId(), PageRequest.of(0, 10)))
+        assertThat(postRepository.findActiveByAuthorBefore(1L, second.getId(), PageRequest.of(0, 10)))
                 .extracting(Post::getId).containsExactly(first.getId());
+
+        second.setDeletedAt(java.time.LocalDateTime.now());
+        postRepository.flush();
+        assertThat(postRepository.findActiveByAuthor(1L, PageRequest.of(0, 10)))
+                .extracting(Post::getContent).containsExactly("first");
+        assertThat(postRepository.findActive(second.getId())).isEmpty();
     }
 
     @Autowired
@@ -85,5 +93,45 @@ class SchemaMigrationTest {
         assertThat(store.lockUnsent(10)).extracting(OutboxRecord::id).containsExactly(id);
         assertThat(new JdbcTemplate(dataSource).queryForObject(
                 "SELECT attempts FROM outbox_events WHERE id = ?", Integer.class, id)).isEqualTo(1);
+    }
+
+    @Test
+    void aDuplicateLikeCountsOnceAndUnlikeOnce() {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        InteractionStore store = new InteractionStore(jdbc, new NamedParameterJdbcTemplate(dataSource));
+        Post post = postRepository.saveAndFlush(Post.builder().userId(1L).content("liked").build());
+
+        for (int i = 0; i < 2; i++) {
+            if (store.insertLike(post.getId(), 2L)) {
+                store.addToLikeCount(post.getId(), 1);
+            }
+        }
+        assertThat(store.likeCount(post.getId())).isEqualTo(1);
+        assertThat(store.likedByUser(2L, List.of(post.getId()))).containsExactly(post.getId());
+
+        for (int i = 0; i < 2; i++) {
+            if (store.deleteLike(post.getId(), 2L)) {
+                store.addToLikeCount(post.getId(), -1);
+            }
+        }
+        assertThat(store.likeCount(post.getId())).isZero();
+    }
+
+    @Autowired
+    private CommentRepository commentRepository;
+
+    @Test
+    void commentsArePagedOldestFirstAndSkipDeletedOnes() {
+        Post post = postRepository.saveAndFlush(Post.builder().userId(1L).content("p").build());
+        Comment a = commentRepository.save(Comment.builder().postId(post.getId()).userId(2L).content("a").build());
+        Comment b = commentRepository.save(Comment.builder().postId(post.getId()).userId(3L).content("b").build());
+        Comment c = commentRepository.save(Comment.builder().postId(post.getId()).userId(4L).content("c").build());
+        b.setDeletedAt(java.time.LocalDateTime.now());
+        commentRepository.flush();
+
+        assertThat(commentRepository.findPage(post.getId(), 0L, PageRequest.of(0, 1)))
+                .extracting(Comment::getContent).containsExactly("a");
+        assertThat(commentRepository.findPage(post.getId(), a.getId(), PageRequest.of(0, 10)))
+                .extracting(Comment::getId).containsExactly(c.getId());
     }
 }

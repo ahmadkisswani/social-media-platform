@@ -30,6 +30,11 @@ public class KafkaTopicsConfig {
         return topic("post-created.DLT", DLT_RETENTION);
     }
 
+    @Bean
+    public NewTopic postDeletedDltTopic() {
+        return topic("post-deleted.DLT", DLT_RETENTION);
+    }
+
     private NewTopic topic(String name, Duration retention) {
         return TopicBuilder.name(name)
                 .partitions(PARTITIONS)

@@ -51,6 +51,33 @@ public class NotificationService {
     }
 
     /**
+     * Tells the author someone liked their post. Never for liking your own post, and once
+     * per person per post, so like, unlike and like again does not spam.
+     */
+    @Transactional
+    public boolean notifyPostLiked(UUID eventId, long postId, long authorId, long likerId) {
+        if (authorId == likerId || !processedEvents.markProcessed(eventId, "post.liked")) {
+            return false;
+        }
+        return notificationRepository.insertIfAbsent(
+                "POST_LIKED:" + postId + ":" + likerId,
+                authorId, "POST_LIKED", likerId, postId,
+                "Someone liked your post") == 1;
+    }
+
+    /** Tells the author about a new comment on their post. Never for commenting on your own post. */
+    @Transactional
+    public boolean notifyCommentAdded(UUID eventId, long commentId, long postId, long authorId, long commenterId) {
+        if (authorId == commenterId || !processedEvents.markProcessed(eventId, "comment.added")) {
+            return false;
+        }
+        return notificationRepository.insertIfAbsent(
+                "COMMENT_ADDED:" + commentId,
+                authorId, "COMMENT_ADDED", commenterId, postId,
+                "Someone commented on your post") == 1;
+    }
+
+    /**
      * One page of notifications, newest first.
      *
      * @param cursor id of the last notification from the previous page, or null for the first page

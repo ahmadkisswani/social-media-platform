@@ -75,9 +75,25 @@ Sessions use two httpOnly cookies: a 15-minute RS256 access token (`JWT_TOKEN`) 
 
 ### Posts
 - `POST /api/v1/posts` - Create a post as you (multipart: `post` JSON + optional `image`, JPEG/PNG/WebP/GIF up to 5 MB)
+- `GET /api/v1/posts?ids=1,2,3` - Up to 50 posts at once with live counters (deleted ones are left out); the feed uses it
 - `GET /api/v1/posts/{id}` - One post
 - `GET /api/v1/posts/user/{userId}?lastPostId=X&limit=20` - A user's posts (keyset pagination)
-- `DELETE /api/v1/posts/{id}` - Delete your own post (403 for anyone else's)
+- `PATCH /api/v1/posts/{id}` - Edit your own post's text (`{"content": "..."}`; sets `editedAt`)
+- `DELETE /api/v1/posts/{id}` - Delete your own post (soft delete; 403 for anyone else's)
+- `PUT /api/v1/posts/{id}/like` - Like (safe to repeat)
+- `DELETE /api/v1/posts/{id}/like` - Unlike (safe to repeat)
+- `GET /api/v1/posts/{id}/comments?afterId=X&limit=20` - Comments, oldest first (keyset pagination, limit up to 50)
+- `POST /api/v1/posts/{id}/comments` - Add a comment (`{"content": "..."}`, up to 2000 characters)
+- `DELETE /api/v1/posts/{id}/comments/{commentId}` - Delete your own comment
+
+Every post carries `likeCount`, `commentCount`, `likedByMe` and `editedAt`.
+
+#### How likes and comments work
+
+- **One like per person per post.** `post_likes` has the key `(post_id, user_id)` and the insert uses `ON CONFLICT DO NOTHING`. The counter on the post changes in the same transaction, and only when a row was really added or removed, so double clicks and retries never drift the count.
+- **`likedByMe` costs one query per page**, not one per post.
+- **Soft delete.** Deleting a post or comment sets `deleted_at`; reads skip it. Deleting a post publishes `post-deleted` through the outbox, and feed-service removes that post from every feed.
+- **Notifications.** `post-liked` and `comment-added` events reach notification-service, which tells the post's author (never for your own post). Each event is handled once by its `eventId`, and like notifications are keyed per liker, so like, unlike, like again does not notify twice.
 
 ### Feed
 - `GET /api/v1/feed?lastFeedItemId=Y&limit=20` - Your feed

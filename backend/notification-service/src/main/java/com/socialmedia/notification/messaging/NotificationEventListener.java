@@ -42,6 +42,29 @@ public class NotificationEventListener {
         log.info("user.followed handled: eventId={}, {} -> {}, created={}", eventId, followerId, followedId, created);
     }
 
+    @KafkaListener(topics = "post-liked", groupId = "notification-service")
+    public void onPostLiked(JsonNode message) {
+        UUID eventId = requiredEventId(message);
+        JsonNode data = requiredData(message);
+        long postId = requiredLong(data, "postId");
+        long authorId = requiredLong(data, "authorId");
+        long likerId = requiredLong(data, "likerId");
+        boolean created = notificationService.notifyPostLiked(eventId, postId, authorId, likerId);
+        log.info("post.liked handled: eventId={}, postId={}, created={}", eventId, postId, created);
+    }
+
+    @KafkaListener(topics = "comment-added", groupId = "notification-service")
+    public void onCommentAdded(JsonNode message) {
+        UUID eventId = requiredEventId(message);
+        JsonNode data = requiredData(message);
+        long commentId = requiredLong(data, "commentId");
+        long postId = requiredLong(data, "postId");
+        long authorId = requiredLong(data, "authorId");
+        long commenterId = requiredLong(data, "commenterId");
+        boolean created = notificationService.notifyCommentAdded(eventId, commentId, postId, authorId, commenterId);
+        log.info("comment.added handled: eventId={}, commentId={}, created={}", eventId, commentId, created);
+    }
+
     /** Every message is an envelope: eventId, eventType, occurredAt, version and data. */
     static UUID requiredEventId(JsonNode message) {
         JsonNode value = message == null ? null : message.get("eventId");
