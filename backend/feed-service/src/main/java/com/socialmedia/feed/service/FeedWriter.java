@@ -1,8 +1,10 @@
 package com.socialmedia.feed.service;
 
 import com.socialmedia.feed.dto.PostCreatedEvent;
+import com.socialmedia.feed.messaging.ProcessedEvents;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -12,8 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Writes one post into many feeds in a single transaction.
  *
  * <p>Uses batched inserts instead of save() per row, and
- * {@code ON CONFLICT DO NOTHING} on (user_id, post_id), so a redelivered
- * event never creates duplicate feed items.
+ * {@code ON CONFLICT DO NOTHING} on (user_id, post_id). Redelivery is handled twice over:
+ * the event id is recorded first (a duplicate stops there), and the unique key
+ * still protects feed items if the same post ever arrives under a new event id.
  */
 @Component
 @RequiredArgsConstructor
@@ -28,13 +31,14 @@ public class FeedWriter {
             """;
 
     private final JdbcTemplate jdbcTemplate;
+    private final ProcessedEvents processedEvents;
 
     /**
-     * @return number of feed items actually inserted (duplicates are skipped)
+     * @return number of feed items actually inserted (0 for a duplicate event)
      */
     @Transactional
-    public int fanOut(PostCreatedEvent event, List<Long> followerIds) {
-        if (followerIds.isEmpty()) {
+    public int fanOut(UUID eventId, PostCreatedEvent event, List<Long> followerIds) {
+        if (!processedEvents.markProcessed(eventId, "post.created") || followerIds.isEmpty()) {
             return 0;
         }
         Timestamp createdAt = Timestamp.valueOf(event.createdAt());

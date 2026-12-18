@@ -1,7 +1,6 @@
 package com.socialmedia.post.service;
 
 import com.socialmedia.post.dto.CreatePostRequest;
-import com.socialmedia.post.dto.PostCreatedEvent;
 import com.socialmedia.post.dto.PostDto;
 import com.socialmedia.post.entity.Post;
 import com.socialmedia.post.exception.ForbiddenException;
@@ -15,12 +14,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.InputStream;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,7 +29,7 @@ import java.util.stream.Collectors;
 public class PostService {
     
     private final PostRepository postRepository;
-    private final KafkaTemplate<String, PostCreatedEvent> kafkaTemplate;
+    private final PostWriter postWriter;
     private final MinioClient minioClient;
     
     @Value("${minio.bucket-name:social-media-posts}")
@@ -41,7 +38,6 @@ public class PostService {
     @Value("${minio.endpoint}")
     private String minioEndpoint;
     
-    private static final String POST_CREATED_TOPIC = "post-created";
     static final int MAX_PAGE_SIZE = 50;
     
     public PostDto createPost(CreatePostRequest request, Long userId, MultipartFile image) {
@@ -51,33 +47,7 @@ public class PostService {
             imageUrl = uploadImage(image);
         }
         
-        Post post = Post.builder()
-            .userId(userId)
-            .content(request.content())
-            .imageUrl(imageUrl)
-            .build();
-        
-        Post savedPost = postRepository.save(post);
-        log.info("Post created: {}", savedPost.getId());
-        
-        // Publish Kafka event
-        PostCreatedEvent event = new PostCreatedEvent(
-            savedPost.getId(),
-            userId,
-            savedPost.getContent(),
-            imageUrl,
-            savedPost.getCreatedAt()
-        );
-        // Keyed by author so all events of one author stay in order on one partition.
-        kafkaTemplate.send(POST_CREATED_TOPIC, String.valueOf(userId), event)
-            .whenComplete((result, ex) -> {
-                if (ex != null) {
-                    log.error("Failed to publish POST_CREATED for post {}", savedPost.getId(), ex);
-                } else {
-                    log.info("Published POST_CREATED for post {}", savedPost.getId());
-                }
-            });
-        
+        Post savedPost = postWriter.create(userId, request.content(), imageUrl);
         return mapToDto(savedPost);
     }
     

@@ -37,7 +37,11 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      # The outbox stores events as JSON text, so the relay sends plain strings.
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
 
 jwt:
   public-key-path: ${JWT_PUBLIC_KEY_PATH:/app/keys/jwt-public.key}

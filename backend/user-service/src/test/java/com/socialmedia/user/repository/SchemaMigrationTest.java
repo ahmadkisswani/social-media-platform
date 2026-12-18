@@ -1,5 +1,11 @@
 package com.socialmedia.user.repository;
 
+import com.socialmedia.user.messaging.ProcessedEvents;
+import com.socialmedia.user.outbox.OutboxRecord;
+import com.socialmedia.user.outbox.OutboxStore;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.socialmedia.user.entity.Follow;
@@ -46,5 +52,28 @@ class SchemaMigrationTest {
         assertThat(followRepository.findFollowers(1L)).extracting("username").containsExactly("bob");
         assertThat(followRepository.countByIdFolloweeId(1L)).isEqualTo(1);
         assertThat(followRepository.countByIdFollowerId(2L)).isEqualTo(1);
+    }
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Test
+    void eachEventIsRecordedOnlyOnce() {
+        ProcessedEvents processed = new ProcessedEvents(new JdbcTemplate(dataSource));
+        UUID eventId = UUID.randomUUID();
+
+        assertThat(processed.alreadyProcessed(eventId)).isFalse();
+        assertThat(processed.markProcessed(eventId, "user.registered")).isTrue();
+        assertThat(processed.markProcessed(eventId, "user.registered")).isFalse();
+        assertThat(processed.alreadyProcessed(eventId)).isTrue();
+    }
+
+    @Test
+    void outboxTableAcceptsEvents() {
+        OutboxStore store = new OutboxStore(new JdbcTemplate(dataSource));
+        UUID id = UUID.randomUUID();
+        store.insert(new OutboxRecord(id, "user-followed", "2", "{}"), "2", "user.followed");
+
+        assertThat(store.lockUnsent(10)).extracting(OutboxRecord::id).containsExactly(id);
     }
 }

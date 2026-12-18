@@ -7,6 +7,7 @@ import com.socialmedia.auth.entity.User;
 import com.socialmedia.auth.exception.ConflictException;
 import com.socialmedia.auth.exception.InvalidCredentialsException;
 import com.socialmedia.auth.messaging.UserRegisteredEvent;
+import com.socialmedia.auth.outbox.OutboxWriter;
 import com.socialmedia.auth.repository.UserRepository;
 import com.socialmedia.auth.security.AuthCookies;
 import com.socialmedia.auth.security.JwtTokenProvider;
@@ -15,7 +16,6 @@ import com.socialmedia.auth.security.RefreshTokenService.Rotation;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class AuthService {
 
+    static final String USER_REGISTERED_TOPIC = "user-registered";
+
     private static final String INVALID_LOGIN = "Invalid username or password";
 
     private final UserRepository userRepository;
@@ -32,7 +34,7 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenService refreshTokenService;
     private final AuthCookies authCookies;
-    private final ApplicationEventPublisher events;
+    private final OutboxWriter outboxWriter;
 
     /** Lazily computed hash, compared against when the username does not exist. */
     private volatile String dummyHash;
@@ -54,8 +56,9 @@ public class AuthService {
                 .fullName(request.getFullName())
                 .build());
 
-        events.publishEvent(new UserRegisteredEvent(
-                user.getId(), user.getUsername(), user.getEmail(), user.getFullName()));
+        // Same transaction as the new user: both are saved, or neither is.
+        outboxWriter.append(USER_REGISTERED_TOPIC, String.valueOf(user.getId()), "user.registered",
+                new UserRegisteredEvent(user.getId(), user.getUsername(), user.getEmail(), user.getFullName()));
         log.info("User registered: id={}", user.getId());
 
         startSession(user, response);
