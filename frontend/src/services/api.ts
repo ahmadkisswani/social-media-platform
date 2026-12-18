@@ -1,5 +1,5 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
-import { LoginRequest, RegisterRequest, AuthResponse, Post, FeedItem, Notification, User } from '../types';
+import { LoginRequest, RegisterRequest, AuthResponse, Post, FeedItem, Notification, User, LikeState, Comment } from '../types';
 
 type RetriableRequest = InternalAxiosRequestConfig & { _retried?: boolean };
 
@@ -91,6 +91,38 @@ class ApiService {
 
   async deletePost(postId: number): Promise<void> {
     await this.api.delete(`/posts/${postId}`);
+  }
+
+  /** Live counters and likedByMe for several posts at once (deleted ones are left out). */
+  async getPostsByIds(ids: number[]): Promise<Post[]> {
+    if (ids.length === 0) return [];
+    return (await this.api.get<Post[]>(`/posts?ids=${ids.join(',')}`)).data;
+  }
+
+  async updatePost(postId: number, content: string): Promise<Post> {
+    return (await this.api.patch<Post>(`/posts/${postId}`, { content })).data;
+  }
+
+  async likePost(postId: number): Promise<LikeState> {
+    return (await this.api.put<LikeState>(`/posts/${postId}/like`)).data;
+  }
+
+  async unlikePost(postId: number): Promise<LikeState> {
+    return (await this.api.delete<LikeState>(`/posts/${postId}/like`)).data;
+  }
+
+  async getComments(postId: number, afterId?: number, limit = 20): Promise<Comment[]> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (afterId) params.append('afterId', String(afterId));
+    return (await this.api.get<Comment[]>(`/posts/${postId}/comments?${params}`)).data;
+  }
+
+  async addComment(postId: number, content: string): Promise<Comment> {
+    return (await this.api.post<Comment>(`/posts/${postId}/comments`, { content })).data;
+  }
+
+  async deleteComment(postId: number, commentId: number): Promise<void> {
+    await this.api.delete(`/posts/${postId}/comments/${commentId}`);
   }
 
   async getUserPosts(userId: number, lastPostId?: number, limit = 20): Promise<Post[]> {

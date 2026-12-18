@@ -47,4 +47,20 @@ class FeedWriterTest {
         assertThat(feedWriter.fanOut(EVENT_ID, EVENT, List.of())).isZero();
         verifyNoInteractions(jdbcTemplate);
     }
+
+    @Test
+    void deletedPostLeavesEveryFeed() {
+        when(processedEvents.markProcessed(EVENT_ID, "post.deleted")).thenReturn(true);
+        when(jdbcTemplate.update("DELETE FROM feed_items WHERE post_id = ?", 10L)).thenReturn(3);
+
+        assertThat(feedWriter.removePost(EVENT_ID, 10L)).isEqualTo(3);
+    }
+
+    @Test
+    void duplicatePostDeletedChangesNothing() {
+        when(processedEvents.markProcessed(EVENT_ID, "post.deleted")).thenReturn(false);
+
+        assertThat(feedWriter.removePost(EVENT_ID, 10L)).isZero();
+        verifyNoInteractions(jdbcTemplate);
+    }
 }

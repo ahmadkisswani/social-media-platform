@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
+import { Post } from '../types';
 import { apiService } from '../services/api';
 import PostCard from '../components/PostCard';
 import CreatePost from '../components/CreatePost';
@@ -52,10 +53,31 @@ export default function FeedPage() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [handleScroll]);
   
+  // Feed items are copies; live counters and likedByMe come from post-service, one batch per feed page.
+  const pageIds = (data?.pages ?? []).map((page) => page.feed.map((item) => item.postId));
+  const stats = useQueries({
+    queries: pageIds.map((ids) => ({
+      queryKey: ['posts', 'batch', ids],
+      queryFn: () => apiService.getPostsByIds(ids),
+      enabled: ids.length > 0,
+      staleTime: 30_000,
+    })),
+  });
+  const livePosts = new Map<number, Post>();
+  const loadedPages = new Set<number>();
+  stats.forEach((result, index) => {
+    if (!result.data) return;
+    loadedPages.add(index);
+    result.data.forEach((post) => livePosts.set(post.id, post));
+  });
+
   if (isLoading) return <LoadingSkeleton />;
   if (error) return <div className="text-red-500">Failed to load feed</div>;
   
-  const allFeedItems = data?.pages.flatMap((page) => page.feed) ?? [];
+  // A post missing from a loaded batch was deleted, so its card is hidden right away.
+  const allFeedItems = (data?.pages ?? []).flatMap((page, index) =>
+    page.feed.filter((item) => !loadedPages.has(index) || livePosts.has(item.postId)),
+  );
   
   return (
     <div className="max-w-2xl mx-auto">
@@ -66,7 +88,20 @@ export default function FeedPage() {
       
       <div className="space-y-4 mt-4">
         {allFeedItems.map((item) => (
-          <PostCard key={item.id} post={item} />
+          <PostCard
+            key={item.id}
+            post={{
+              postId: item.postId,
+              authorId: item.authorId,
+              content: livePosts.get(item.postId)?.content ?? item.content,
+              imageUrl: item.imageUrl,
+              createdAt: item.createdAt,
+              editedAt: livePosts.get(item.postId)?.editedAt,
+              likeCount: livePosts.get(item.postId)?.likeCount ?? 0,
+              commentCount: livePosts.get(item.postId)?.commentCount ?? 0,
+              likedByMe: livePosts.get(item.postId)?.likedByMe ?? false,
+            }}
+          />
         ))}
       </div>
       

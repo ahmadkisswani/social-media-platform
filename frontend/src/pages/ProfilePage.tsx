@@ -81,7 +81,22 @@ export default function ProfilePage() {
         {postsLoading ? (
           <div>Loading posts...</div>
         ) : (
-          posts.map((post) => <PostCard key={post.id} post={post as any} />)
+          posts.map((post) => (
+            <PostCard
+              key={post.id}
+              post={{
+                postId: post.id,
+                authorId: post.userId,
+                content: post.content,
+                imageUrl: post.imageUrl,
+                createdAt: post.createdAt,
+                editedAt: post.editedAt,
+                likeCount: post.likeCount,
+                commentCount: post.commentCount,
+                likedByMe: post.likedByMe,
+              }}
+            />
+          ))
         )}
       </div>
     </div>

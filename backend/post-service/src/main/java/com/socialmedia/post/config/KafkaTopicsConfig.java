@@ -33,6 +33,21 @@ public class KafkaTopicsConfig {
         return topic("post-created", EVENT_RETENTION);
     }
 
+    @Bean
+    public NewTopic postDeletedTopic() {
+        return topic("post-deleted", EVENT_RETENTION);
+    }
+
+    @Bean
+    public NewTopic postLikedTopic() {
+        return topic("post-liked", EVENT_RETENTION);
+    }
+
+    @Bean
+    public NewTopic commentAddedTopic() {
+        return topic("comment-added", EVENT_RETENTION);
+    }
+
     private NewTopic topic(String name, Duration retention) {
         return TopicBuilder.name(name)
                 .partitions(PARTITIONS)

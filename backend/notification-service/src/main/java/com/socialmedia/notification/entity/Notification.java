@@ -30,7 +30,7 @@ public class Notification {
     private Long userId; // Notification recipient
     
     @Column(nullable = false)
-    private String type; // POST_CREATED, USER_FOLLOWED
+    private String type; // POST_CREATED, USER_FOLLOWED, POST_LIKED, COMMENT_ADDED
     
     @Column(nullable = false)
     private Long sourceUserId; // Who triggered the notification

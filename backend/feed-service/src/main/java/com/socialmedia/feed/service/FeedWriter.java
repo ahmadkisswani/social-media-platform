@@ -61,4 +61,17 @@ public class FeedWriter {
         }
         return inserted;
     }
+
+    /**
+     * Removes a deleted post from all feeds.
+     *
+     * @return number of feed items removed (0 for a duplicate event)
+     */
+    @Transactional
+    public int removePost(UUID eventId, long postId) {
+        if (!processedEvents.markProcessed(eventId, "post.deleted")) {
+            return 0;
+        }
+        return jdbcTemplate.update("DELETE FROM feed_items WHERE post_id = ?", postId);
+    }
 }

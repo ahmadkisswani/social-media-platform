@@ -35,6 +35,16 @@ public class KafkaTopicsConfig {
         return topic("user-followed.DLT", DLT_RETENTION);
     }
 
+    @Bean
+    public NewTopic postLikedDltTopic() {
+        return topic("post-liked.DLT", DLT_RETENTION);
+    }
+
+    @Bean
+    public NewTopic commentAddedDltTopic() {
+        return topic("comment-added.DLT", DLT_RETENTION);
+    }
+
     private NewTopic topic(String name, Duration retention) {
         return TopicBuilder.name(name)
                 .partitions(PARTITIONS)

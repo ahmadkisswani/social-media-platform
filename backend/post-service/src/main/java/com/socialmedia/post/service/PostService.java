@@ -3,8 +3,8 @@ package com.socialmedia.post.service;
 import com.socialmedia.post.dto.CreatePostRequest;
 import com.socialmedia.post.dto.PostDto;
 import com.socialmedia.post.entity.Post;
-import com.socialmedia.post.exception.ForbiddenException;
 import com.socialmedia.post.exception.NotFoundException;
+import com.socialmedia.post.repository.InteractionStore;
 import com.socialmedia.post.repository.PostRepository;
 import io.minio.BucketExistsArgs;
 import io.minio.MakeBucketArgs;
@@ -20,8 +20,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -30,6 +30,7 @@ public class PostService {
     
     private final PostRepository postRepository;
     private final PostWriter postWriter;
+    private final InteractionStore interactions;
     private final MinioClient minioClient;
     
     @Value("${minio.bucket-name:social-media-posts}")
@@ -40,53 +41,68 @@ public class PostService {
     
     static final int MAX_PAGE_SIZE = 50;
     
+    static final int MAX_BATCH = 50;
+
     public PostDto createPost(CreatePostRequest request, Long userId, MultipartFile image) {
         String imageUrl = null;
-        
+
         if (image != null && !image.isEmpty()) {
             imageUrl = uploadImage(image);
         }
-        
+
         Post savedPost = postWriter.create(userId, request.content(), imageUrl);
-        return mapToDto(savedPost);
+        return toDto(savedPost, false);
     }
-    
+
     /**
      * One page of an author's posts, newest first.
      *
      * @param cursor id of the last post from the previous page, or null for the first page
      */
     @Transactional(readOnly = true)
-    public List<PostDto> getUserPosts(Long userId, Long cursor, int limit) {
+    public List<PostDto> getUserPosts(Long userId, Long cursor, int limit, Long viewerId) {
         PageRequest page = PageRequest.of(0, clampPageSize(limit));
         List<Post> posts = cursor == null
-            ? postRepository.findByUserIdOrderByIdDesc(userId, page)
-            : postRepository.findByUserIdAndIdLessThanOrderByIdDesc(userId, cursor, page);
-        return posts.stream().map(this::mapToDto).collect(Collectors.toList());
+            ? postRepository.findActiveByAuthor(userId, page)
+            : postRepository.findActiveByAuthorBefore(userId, cursor, page);
+        return withViewerState(posts, viewerId);
     }
 
     @Transactional(readOnly = true)
-    public PostDto getPost(Long postId) {
-        return mapToDto(findPost(postId));
+    public PostDto getPost(Long postId, Long viewerId) {
+        return withViewerState(List.of(findPost(postId)), viewerId).get(0);
     }
 
-    /**
-     * Deletes a post if the caller is its author.
-     * Removing it from followers' feeds comes with the post-deleted event (roadmap phase 4).
-     */
-    @Transactional
-    public void deletePost(Long postId, Long callerId) {
-        Post post = findPost(postId);
-        if (!post.getUserId().equals(callerId)) {
-            throw new ForbiddenException("You can only delete your own posts");
+    /** Several posts at once (the feed shows copies; this adds live counters). Deleted ones are left out. */
+    @Transactional(readOnly = true)
+    public List<PostDto> getPosts(List<Long> ids, Long viewerId) {
+        if (ids.size() > MAX_BATCH) {
+            throw new IllegalArgumentException("Ask for at most " + MAX_BATCH + " posts at once");
         }
-        postRepository.delete(post);
-        log.info("Post {} deleted by its author {}", postId, callerId);
+        return ids.isEmpty() ? List.of() : withViewerState(postRepository.findActiveByIds(ids), viewerId);
+    }
+
+    public PostDto editPost(Long postId, Long callerId, String content) {
+        Post post = postWriter.edit(postId, callerId, content);
+        return getPost(post.getId(), callerId);
+    }
+
+    /** Soft delete by the author; 403 for anyone else, 404 if it does not exist. */
+    public void deletePost(Long postId, Long callerId) {
+        postWriter.delete(postId, callerId);
     }
 
     private Post findPost(Long postId) {
-        return postRepository.findById(postId)
+        return postRepository.findActive(postId)
             .orElseThrow(() -> new NotFoundException("Post " + postId + " not found"));
+    }
+
+    /** likedByMe for a whole page in one query, not one per post. */
+    private List<PostDto> withViewerState(List<Post> posts, Long viewerId) {
+        Set<Long> liked = viewerId == null
+            ? Set.of()
+            : interactions.likedByUser(viewerId, posts.stream().map(Post::getId).toList());
+        return posts.stream().map(post -> toDto(post, liked.contains(post.getId()))).toList();
     }
 
     static int clampPageSize(int limit) {
@@ -135,8 +151,8 @@ public class PostService {
         }
     }
     
-    private PostDto mapToDto(Post post) {
-        return new PostDto(post.getId(), post.getUserId(), post.getContent(),
-            post.getImageUrl(), post.getCreatedAt());
+    private static PostDto toDto(Post post, boolean likedByMe) {
+        return new PostDto(post.getId(), post.getUserId(), post.getContent(), post.getImageUrl(),
+            post.getCreatedAt(), post.getEditedAt(), post.getLikeCount(), post.getCommentCount(), likedByMe);
     }
 }

@@ -38,6 +38,24 @@ export interface Post {
   content: string;
   imageUrl?: string;
   createdAt: string;
+  editedAt?: string | null;
+  likeCount: number;
+  commentCount: number;
+  likedByMe: boolean;
+}
+
+export interface LikeState {
+  postId: number;
+  liked: boolean;
+  likeCount: number;
+}
+
+export interface Comment {
+  id: number;
+  postId: number;
+  userId: number;
+  content: string;
+  createdAt: string;
 }
 
 export interface FeedItem {
