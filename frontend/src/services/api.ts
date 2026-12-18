@@ -1,5 +1,8 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
-import { LoginRequest, RegisterRequest, AuthResponse, Post, FeedItem, Notification, User, LikeState, Comment } from '../types';
+import {
+  LoginRequest, RegisterRequest, AuthResponse, Post, FeedItem, Notification, User, LikeState, Comment,
+  Listing, ListingPage, ListingFilters, ListingPhoto, NewListing, Conversation, ChatMessage, Thread,
+} from '../types';
 
 type RetriableRequest = InternalAxiosRequestConfig & { _retried?: boolean };
 
@@ -155,6 +158,59 @@ class ApiService {
 
   async unfollowUser(userId: number): Promise<User> {
     return (await this.api.delete<User>(`/users/${userId}/follow`)).data;
+  }
+
+  // Marketplace
+  async browseListings(filters: ListingFilters, cursor?: string): Promise<ListingPage> {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) params.append(key, String(value));
+    });
+    if (cursor) params.append('cursor', cursor);
+    return (await this.api.get<ListingPage>(`/market/listings?${params}`)).data;
+  }
+
+  async getListing(id: number): Promise<Listing> {
+    return (await this.api.get<Listing>(`/market/listings/${id}`)).data;
+  }
+
+  async myListings(): Promise<Listing[]> {
+    return (await this.api.get<Listing[]>('/market/listings/mine')).data;
+  }
+
+  async createListing(listing: NewListing): Promise<Listing> {
+    return (await this.api.post<Listing>('/market/listings', listing)).data;
+  }
+
+  async closeListing(id: number): Promise<void> {
+    await this.api.post(`/market/listings/${id}/close`);
+  }
+
+  async addListingPhoto(id: number, file: File): Promise<ListingPhoto> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return (await this.api.post<ListingPhoto>(`/market/listings/${id}/photos`, formData)).data;
+  }
+
+  async deleteListingPhoto(id: number, photoId: string): Promise<void> {
+    await this.api.delete(`/market/listings/${id}/photos/${photoId}`);
+  }
+
+  async messageSeller(listingId: number, body: string): Promise<Conversation> {
+    return (await this.api.post<Conversation>(`/market/listings/${listingId}/messages`, { body })).data;
+  }
+
+  async getConversations(): Promise<Conversation[]> {
+    return (await this.api.get<Conversation[]>('/market/conversations')).data;
+  }
+
+  async getThread(conversationId: number, after?: number): Promise<Thread> {
+    const params = after ? `?after=${after}` : '';
+    return (await this.api.get<Thread>(`/market/conversations/${conversationId}/messages${params}`)).data;
+  }
+
+  async reply(conversationId: number, body: string): Promise<ChatMessage> {
+    return (await this.api.post<ChatMessage>(`/market/conversations/${conversationId}/messages`, { body })).data;
   }
 }
 
