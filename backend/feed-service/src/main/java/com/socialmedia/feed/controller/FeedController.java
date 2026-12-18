@@ -1,28 +1,30 @@
 package com.socialmedia.feed.controller;
 
 import com.socialmedia.feed.entity.FeedItem;
+import com.socialmedia.feed.security.AuthenticatedUser;
 import com.socialmedia.feed.service.FeedService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/feed")
 @RequiredArgsConstructor
-@Slf4j
 public class FeedController {
-    
+
     private final FeedService feedService;
-    
+
+    /** The caller's own feed. There is no way to ask for someone else's. */
     @GetMapping
-    public ResponseEntity<List<FeedItem>> getFeed(
-            @RequestParam Long userId,
+    public ResponseEntity<List<FeedItem>> getMyFeed(
+            @AuthenticationPrincipal AuthenticatedUser me,
             @RequestParam(required = false) Long lastFeedItemId,
             @RequestParam(defaultValue = "20") int limit) {
-        log.info("Get feed for user: {}, cursor: {}", userId, lastFeedItemId);
-        List<FeedItem> feed = feedService.getFeed(userId, lastFeedItemId, limit);
-        return ResponseEntity.ok(feed);
+        return ResponseEntity.ok(feedService.getFeed(me.id(), lastFeedItemId, limit));
     }
 }

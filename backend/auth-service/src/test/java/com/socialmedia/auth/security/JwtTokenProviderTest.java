@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.time.Duration;
 import java.util.Base64;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ class JwtTokenProviderTest {
 
     @Test
     void tokenIsSignedWithRs256AndVerifiesWithThePublicKey() {
-        JwtTokenProvider provider = new JwtTokenProvider(privateKey.toString(), 3600);
+        JwtTokenProvider provider = new JwtTokenProvider(privateKey.toString(), Duration.ofHours(1));
 
         String token = provider.generateToken(42L, "ahmad");
 
@@ -57,12 +58,13 @@ class JwtTokenProviderTest {
 
         assertThat(jws.getHeader().getAlgorithm()).isEqualTo("RS256");
         assertThat(claims.getSubject()).isEqualTo("ahmad");
+        assertThat(claims.getIssuer()).isEqualTo(JwtTokenProvider.ISSUER);
         assertThat(claims.get("userId", Long.class)).isEqualTo(42L);
     }
 
     @Test
     void tokenIsRejectedByADifferentKey() {
-        String token = new JwtTokenProvider(privateKey.toString(), 3600).generateToken(42L, "ahmad");
+        String token = new JwtTokenProvider(privateKey.toString(), Duration.ofHours(1)).generateToken(42L, "ahmad");
 
         assertThatThrownBy(() -> Jwts.parser()
                 .verifyWith(PemKeys.readPublicKey(otherPublicKey.toString()))

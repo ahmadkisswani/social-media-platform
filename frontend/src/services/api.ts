@@ -1,98 +1,128 @@
-import axios, { AxiosInstance } from 'axios';
+import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { LoginRequest, RegisterRequest, AuthResponse, Post, FeedItem, Notification, User } from '../types';
+
+type RetriableRequest = InternalAxiosRequestConfig & { _retried?: boolean };
+
+/** Endpoints where a 401 means "wrong credentials", not "session expired". */
+const NO_REFRESH = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
+const PUBLIC_PAGES = ['/login', '/register'];
 
 class ApiService {
   private api: AxiosInstance;
-  
+  private refreshing: Promise<void> | null = null;
+
   constructor() {
     this.api = axios.create({
       baseURL: '/api',
-      withCredentials: true, // Important for httpOnly cookies
+      withCredentials: true, // tokens live in httpOnly cookies, never in JS
     });
-    
-    // Response interceptor for global 401 handling
+
     this.api.interceptors.response.use(
       (response) => response,
-      (error) => {
-        if (error.response?.status === 401) {
-          // Redirect to login on 401
-          window.location.href = '/login';
+      async (error: AxiosError) => {
+        const request = error.config as RetriableRequest | undefined;
+        const isAuthCall = NO_REFRESH.some((path) => request?.url?.startsWith(path));
+
+        if (error.response?.status !== 401 || !request || request._retried || isAuthCall) {
+          return Promise.reject(error);
         }
-        return Promise.reject(error);
-      }
+
+        request._retried = true;
+        try {
+          await this.refreshOnce();
+          return this.api(request);
+        } catch {
+          if (!PUBLIC_PAGES.includes(window.location.pathname)) {
+            window.location.assign('/login');
+          }
+          return Promise.reject(error);
+        }
+      },
     );
   }
-  
-  // Auth endpoints
+
+  /** Many requests can fail at once when the access token expires; refresh only once. */
+  private refreshOnce(): Promise<void> {
+    if (!this.refreshing) {
+      this.refreshing = this.api
+        .post('/auth/refresh')
+        .then(() => undefined)
+        .finally(() => {
+          this.refreshing = null;
+        });
+    }
+    return this.refreshing;
+  }
+
+  // Auth
   async login(data: LoginRequest): Promise<AuthResponse> {
-    const response = await this.api.post<AuthResponse>('/auth/login', data);
-    return response.data;
+    return (await this.api.post<AuthResponse>('/auth/login', data)).data;
   }
-  
+
   async register(data: RegisterRequest): Promise<AuthResponse> {
-    const response = await this.api.post<AuthResponse>('/auth/register', data);
-    return response.data;
+    return (await this.api.post<AuthResponse>('/auth/register', data)).data;
   }
-  
+
   async logout(): Promise<void> {
     await this.api.post('/auth/logout');
   }
-  
-  // Post endpoints
+
+  /** The logged-in user, or null when there is no valid session. */
+  async getCurrentUser(): Promise<AuthResponse | null> {
+    try {
+      return (await this.api.get<AuthResponse>('/auth/me')).data;
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  // Posts
   async createPost(content: string, image?: File): Promise<Post> {
     const formData = new FormData();
-    formData.append('post', JSON.stringify({ content }));
+    formData.append('post', new Blob([JSON.stringify({ content })], { type: 'application/json' }));
     if (image) {
       formData.append('image', image);
     }
-    const response = await this.api.post<Post>('/posts', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    });
-    return response.data;
+    return (await this.api.post<Post>('/posts', formData)).data;
   }
-  
-  async getUserPosts(userId: number, lastPostId?: number, limit: number = 20): Promise<Post[]> {
-    const params = new URLSearchParams();
-    if (lastPostId) params.append('lastPostId', lastPostId.toString());
-    params.append('limit', limit.toString());
-    const response = await this.api.get<Post[]>(`/posts/user/${userId}?${params}`);
-    return response.data;
+
+  async deletePost(postId: number): Promise<void> {
+    await this.api.delete(`/posts/${postId}`);
   }
-  
-  // Feed endpoints
-  async getFeed(userId: number, lastFeedItemId?: number, limit: number = 20): Promise<FeedItem[]> {
-    const params = new URLSearchParams();
-    params.append('userId', userId.toString());
-    if (lastFeedItemId) params.append('lastFeedItemId', lastFeedItemId.toString());
-    params.append('limit', limit.toString());
-    const response = await this.api.get<FeedItem[]>(`/feed?${params}`);
-    return response.data;
+
+  async getUserPosts(userId: number, lastPostId?: number, limit = 20): Promise<Post[]> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (lastPostId) params.append('lastPostId', String(lastPostId));
+    return (await this.api.get<Post[]>(`/posts/user/${userId}?${params}`)).data;
   }
-  
-  // Notification endpoints
-  async getNotifications(userId: number, lastNotificationId?: number, limit: number = 20): Promise<Notification[]> {
-    const params = new URLSearchParams();
-    params.append('userId', userId.toString());
-    if (lastNotificationId) params.append('lastNotificationId', lastNotificationId.toString());
-    params.append('limit', limit.toString());
-    const response = await this.api.get<Notification[]>(`/notifications?${params}`);
-    return response.data;
+
+  // Feed and notifications: always the caller's own, the server knows who that is.
+  async getFeed(lastFeedItemId?: number, limit = 20): Promise<FeedItem[]> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (lastFeedItemId) params.append('lastFeedItemId', String(lastFeedItemId));
+    return (await this.api.get<FeedItem[]>(`/feed?${params}`)).data;
   }
-  
-  // User endpoints
+
+  async getNotifications(lastNotificationId?: number, limit = 20): Promise<Notification[]> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (lastNotificationId) params.append('lastNotificationId', String(lastNotificationId));
+    return (await this.api.get<Notification[]>(`/notifications?${params}`)).data;
+  }
+
+  // Users
   async getUser(id: number): Promise<User> {
-    const response = await this.api.get<User>(`/users/${id}`);
-    return response.data;
+    return (await this.api.get<User>(`/users/${id}`)).data;
   }
-  
-  async followUser(userId: number, followerId: number): Promise<User> {
-    const response = await this.api.post<User>(`/users/${userId}/follow?followerId=${followerId}`);
-    return response.data;
+
+  async followUser(userId: number): Promise<User> {
+    return (await this.api.post<User>(`/users/${userId}/follow`)).data;
   }
-  
-  async unfollowUser(userId: number, followerId: number): Promise<User> {
-    const response = await this.api.post<User>(`/users/${userId}/unfollow?followerId=${followerId}`);
-    return response.data;
+
+  async unfollowUser(userId: number): Promise<User> {
+    return (await this.api.delete<User>(`/users/${userId}/follow`)).data;
   }
 }
 

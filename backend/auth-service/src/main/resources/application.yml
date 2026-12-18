@@ -14,11 +14,10 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
-        format_sql: true
   
   data:
     redis:
@@ -39,7 +38,13 @@ spring:
 jwt:
   public-key-path: ${JWT_PUBLIC_KEY_PATH:/app/keys/jwt-public.key}
   private-key-path: ${JWT_PRIVATE_KEY_PATH:/app/keys/jwt-private.key}
-  expiration: 86400
+  access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT15M}
+  refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:P14D}
+
+auth:
+  cookies:
+    # Keep true in production (HTTPS). Local docker-compose over plain HTTP sets it to false.
+    secure: ${AUTH_COOKIES_SECURE:true}
 
 logging:
   level:

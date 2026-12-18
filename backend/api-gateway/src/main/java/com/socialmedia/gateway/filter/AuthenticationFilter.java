@@ -18,6 +18,8 @@ import java.security.PublicKey;
 @Component
 public class AuthenticationFilter extends AbstractGatewayFilterFactory<AuthenticationFilter.Config> {
     
+    static final String ISSUER = "social-media-auth";
+
     @Value("${jwt.public-key-path}")
     private String publicKeyPath;
 
@@ -41,6 +43,7 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
             try {
                 claims = Jwts.parser()
                     .verifyWith(publicKey())
+                    .requireIssuer(ISSUER)
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
@@ -50,7 +53,8 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
                 return exchange.getResponse().setComplete();
             }
 
-            Long userId = claims.get("userId", Long.class);
+            Object userIdClaim = claims.get("userId");
+            Long userId = userIdClaim instanceof Number number ? number.longValue() : null;
             if (userId == null) {
                 exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
                 return exchange.getResponse().setComplete();
@@ -59,8 +63,8 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
             // Forward the caller to downstream services. Incoming values are replaced, never trusted.
             ServerWebExchange authenticated = exchange.mutate()
                 .request(r -> r.headers(h -> {
-                    h.set("X-User-Id", userId.toString());
-                    h.set("X-Username", claims.getSubject());
+                    h.set(IdentityHeaders.USER_ID, userId.toString());
+                    h.set(IdentityHeaders.USERNAME, claims.getSubject());
                 }))
                 .build();
 

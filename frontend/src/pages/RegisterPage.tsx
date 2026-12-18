@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CURRENT_USER_KEY } from '../hooks/useCurrentUser';
 import { apiService } from '../services/api';
 import { RegisterRequest } from '../types';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [formData, setFormData] = useState<RegisterRequest>({
     username: '',
     email: '',
@@ -16,8 +18,10 @@ export default function RegisterPage() {
   
   const registerMutation = useMutation({
     mutationFn: (data: RegisterRequest) => apiService.register(data),
-    onSuccess: () => {
-      navigate('/login');
+    onSuccess: (user) => {
+      // The session cookies are set; remember who is logged in and go to the feed.
+      queryClient.setQueryData(CURRENT_USER_KEY, user);
+      navigate('/');
     },
     onError: (error: any) => {
       setError(error.response?.data?.error || 'Registration failed');

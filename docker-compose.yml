@@ -184,9 +184,8 @@ services:
       SPRING_REDIS_PORT: 6379
       JWT_PUBLIC_KEY_PATH: /app/keys/jwt-public.key
       JWT_PRIVATE_KEY_PATH: /app/keys/jwt-private.key
-      MINIO_ENDPOINT: http://minio:9000
-      MINIO_ACCESS_KEY: minioadmin
-      MINIO_SECRET_KEY: minioadmin
+      # Local stack runs over plain HTTP; keep the default (true) anywhere with HTTPS.
+      AUTH_COOKIES_SECURE: "false"
     ports:
       - "8081:8081"
     volumes:
@@ -349,8 +348,12 @@ services:
         condition: service_healthy
       notification-service:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       JWT_PUBLIC_KEY_PATH: /app/keys/jwt-public.key
+      SPRING_REDIS_HOST: redis
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
       AUTH_SERVICE_URL: http://auth-service:8081
       USER_SERVICE_URL: http://user-service:8082
       POST_SERVICE_URL: http://post-service:8083
@@ -375,12 +378,10 @@ services:
     depends_on:
       api-gateway:
         condition: service_healthy
-    environment:
-      VITE_API_BASE_URL: http://localhost:8080
     ports:
       - "3000:80"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:80"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:80"]
       interval: 30s
       timeout: 10s
       retries: 10

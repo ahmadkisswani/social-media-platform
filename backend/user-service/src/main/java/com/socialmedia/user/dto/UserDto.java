@@ -1,24 +1,19 @@
 package com.socialmedia.user.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class UserDto {
-    private Long id;
-    private String username;
-    private String email;
-    private String fullName;
-    private String bio;
-    private String profilePictureUrl;
-    private int followersCount;
-    private int followingCount;
-    private boolean isFollowing;
-    private LocalDateTime createdAt;
+/**
+ * Public profile. Email is only included for the owner ({@code GET /api/users/me}).
+ */
+public record UserDto(
+        Long id,
+        String username,
+        String email,
+        String fullName,
+        String bio,
+        String profilePictureUrl,
+        long followersCount,
+        long followingCount,
+        boolean isFollowing,
+        LocalDateTime createdAt) {
 }

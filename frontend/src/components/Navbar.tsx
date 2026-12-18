@@ -1,25 +1,20 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { apiService } from '../services/api';
-import { User } from '../types';
+import { useCurrentUser } from '../hooks/useCurrentUser';
 
 export default function Navbar() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   
-  // TODO: Replace with actual user fetch from JWT/cookie
-  const { data: user } = useQuery<User>({
-    queryKey: ['currentUser'],
-    queryFn: async () => {
-      // This would typically come from a /auth/me endpoint
-      // For now, return null if not logged in
-      return null as any;
-    },
-  });
+  const { data: user } = useCurrentUser();
   
   const handleLogout = async () => {
-    await apiService.logout();
-    queryClient.clear();
+    try {
+      await apiService.logout();
+    } finally {
+      queryClient.clear();
+    }
     navigate('/login');
   };
   

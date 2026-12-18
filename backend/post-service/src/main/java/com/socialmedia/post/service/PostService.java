@@ -4,6 +4,8 @@ import com.socialmedia.post.dto.CreatePostRequest;
 import com.socialmedia.post.dto.PostCreatedEvent;
 import com.socialmedia.post.dto.PostDto;
 import com.socialmedia.post.entity.Post;
+import com.socialmedia.post.exception.ForbiddenException;
+import com.socialmedia.post.exception.NotFoundException;
 import com.socialmedia.post.repository.PostRepository;
 import io.minio.BucketExistsArgs;
 import io.minio.MakeBucketArgs;
@@ -20,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -92,11 +95,46 @@ public class PostService {
         return posts.stream().map(this::mapToDto).collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
+    public PostDto getPost(Long postId) {
+        return mapToDto(findPost(postId));
+    }
+
+    /**
+     * Deletes a post if the caller is its author.
+     * Removing it from followers' feeds comes with the post-deleted event (roadmap phase 4).
+     */
+    @Transactional
+    public void deletePost(Long postId, Long callerId) {
+        Post post = findPost(postId);
+        if (!post.getUserId().equals(callerId)) {
+            throw new ForbiddenException("You can only delete your own posts");
+        }
+        postRepository.delete(post);
+        log.info("Post {} deleted by its author {}", postId, callerId);
+    }
+
+    private Post findPost(Long postId) {
+        return postRepository.findById(postId)
+            .orElseThrow(() -> new NotFoundException("Post " + postId + " not found"));
+    }
+
     static int clampPageSize(int limit) {
         return Math.max(1, Math.min(limit, MAX_PAGE_SIZE));
     }
 
+    private static final Map<String, String> ALLOWED_IMAGE_TYPES = Map.of(
+        "image/jpeg", "jpg",
+        "image/png", "png",
+        "image/webp", "webp",
+        "image/gif", "gif");
+
     private String uploadImage(MultipartFile image) {
+        // Never trust the client file name: the object key is a random UUID plus a known extension.
+        String extension = ALLOWED_IMAGE_TYPES.get(image.getContentType());
+        if (extension == null) {
+            throw new IllegalArgumentException("Only JPEG, PNG, WebP or GIF images are allowed");
+        }
         try {
             boolean bucketExists = minioClient.bucketExists(
                 BucketExistsArgs.builder().bucket(bucketName).build()
@@ -108,18 +146,18 @@ public class PostService {
                 );
             }
             
-            String filename = UUID.randomUUID() + "-" + image.getOriginalFilename();
-            InputStream inputStream = image.getInputStream();
-            
-            minioClient.putObject(
-                PutObjectArgs.builder()
-                    .bucket(bucketName)
-                    .object(filename)
-                    .stream(inputStream, image.getSize(), -1)
-                    .contentType(image.getContentType())
-                    .build()
-            );
-            
+            String filename = UUID.randomUUID() + "." + extension;
+            try (InputStream inputStream = image.getInputStream()) {
+                minioClient.putObject(
+                    PutObjectArgs.builder()
+                        .bucket(bucketName)
+                        .object(filename)
+                        .stream(inputStream, image.getSize(), -1)
+                        .contentType(image.getContentType())
+                        .build()
+                );
+            }
+
             return minioEndpoint + "/" + bucketName + "/" + filename;
         } catch (Exception e) {
             log.error("Failed to upload image to MinIO", e);

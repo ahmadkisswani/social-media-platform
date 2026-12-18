@@ -53,25 +53,37 @@ npm run dev
 
 ## API Endpoints (via API Gateway)
 
+The caller is always taken from the verified access token. No endpoint accepts a user id for "who am I".
+
 ### Auth
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - Login (sets httpOnly JWT cookie)
-- `POST /api/auth/logout` - Logout
+- `POST /api/auth/register` - Register (sets the session cookies)
+- `POST /api/auth/login` - Login (sets the session cookies)
+- `POST /api/auth/refresh` - New access token; rotates the refresh token
+- `POST /api/auth/logout` - Ends the session (revokes the refresh token)
+- `GET /api/auth/me` - The logged-in user
+
+Sessions use two httpOnly cookies: a 15-minute RS256 access token (`JWT_TOKEN`) and a 14-day opaque refresh token (`REFRESH_TOKEN`, only sent to `/api/auth`). Login, register and refresh are limited to 5 requests per minute per IP.
 
 ### Users
-- `GET /api/users/{id}` - Get user profile
-- `POST /api/users/{id}/follow?followerId=X` - Follow user
-- `POST /api/users/{id}/unfollow?followerId=X` - Unfollow user
+- `GET /api/users/me` - Your profile
+- `GET /api/users/{id}` - A profile (`isFollowing` is relative to you)
+- `GET /api/users/{id}/followers` - Followers
+- `POST /api/users/{id}/follow` - Follow
+- `DELETE /api/users/{id}/follow` - Unfollow
 
 ### Posts
-- `POST /api/posts` - Create post (multipart: post JSON + image file)
-- `GET /api/posts/user/{userId}?lastPostId=X&limit=20` - Get user posts
+- `POST /api/posts` - Create a post as you (multipart: `post` JSON + optional `image`, JPEG/PNG/WebP/GIF up to 5 MB)
+- `GET /api/posts/{id}` - One post
+- `GET /api/posts/user/{userId}?lastPostId=X&limit=20` - A user's posts (keyset pagination)
+- `DELETE /api/posts/{id}` - Delete your own post (403 for anyone else's)
 
 ### Feed
-- `GET /api/feed?userId=X&lastFeedItemId=Y&limit=20` - Get user feed (cursor-based)
+- `GET /api/feed?lastFeedItemId=Y&limit=20` - Your feed
 
 ### Notifications
-- `GET /api/notifications?userId=X&lastNotificationId=Y&limit=20` - Get notifications
+- `GET /api/notifications?lastNotificationId=Y&limit=20` - Your notifications
+
+Writes to users and posts are limited to 60 requests per minute per user. See [docs/adr/001-authentication.md](docs/adr/001-authentication.md) for the design.
 
 ## Features
 

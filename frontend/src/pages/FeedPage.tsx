@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiService } from '../services/api';
 import PostCard from '../components/PostCard';
@@ -7,7 +7,6 @@ import LoadingSkeleton from '../components/LoadingSkeleton';
 
 export default function FeedPage() {
   const queryClient = useQueryClient();
-  const [userId] = useState(1); // TODO: Get from auth context
   
   const {
     data,
@@ -17,9 +16,9 @@ export default function FeedPage() {
     isLoading,
     error,
   } = useInfiniteQuery({
-    queryKey: ['feed', userId],
+    queryKey: ['feed'],
     queryFn: async ({ pageParam }) => {
-      const feed = await apiService.getFeed(userId, pageParam, 20);
+      const feed = await apiService.getFeed(pageParam, 20);
       return {
         feed,
         nextCursor: feed.length > 0 ? feed[feed.length - 1].id : undefined,
@@ -33,7 +32,7 @@ export default function FeedPage() {
     mutationFn: ({ content, image }: { content: string; image?: File }) =>
       apiService.createPost(content, image),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['feed', userId] });
+      queryClient.invalidateQueries({ queryKey: ['feed'] });
     },
   });
   
@@ -48,10 +47,10 @@ export default function FeedPage() {
     }
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   
-  useState(() => {
-    window.addEventListener('scroll', handleScroll);
+  useEffect(() => {
+    window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  });
+  }, [handleScroll]);
   
   if (isLoading) return <LoadingSkeleton />;
   if (error) return <div className="text-red-500">Failed to load feed</div>;
