@@ -1,6 +1,7 @@
 package com.socialmedia.feed.messaging;
 
 import com.socialmedia.feed.client.FollowerClient;
+import com.socialmedia.feed.dto.PostCreatedEnvelope;
 import com.socialmedia.feed.dto.PostCreatedEvent;
 import com.socialmedia.feed.service.FeedWriter;
 import java.util.List;
@@ -25,14 +26,23 @@ public class PostCreatedListener {
 
     private final FollowerClient followerClient;
     private final FeedWriter feedWriter;
+    private final ProcessedEvents processedEvents;
 
     @KafkaListener(topics = "${feed.topics.post-created:post-created}", groupId = "feed-service")
-    public void onPostCreated(PostCreatedEvent event) {
-        event.validate();
-        log.info("Fan-out started: postId={}, authorId={}", event.postId(), event.userId());
+    public void onPostCreated(PostCreatedEnvelope envelope) {
+        envelope.validate();
+        PostCreatedEvent event = envelope.data();
+
+        // Skip the follower lookup for a message we already applied; FeedWriter makes the final call.
+        if (processedEvents.alreadyProcessed(envelope.eventId())) {
+            log.info("Duplicate post-created skipped: eventId={}, postId={}", envelope.eventId(), event.postId());
+            return;
+        }
+        log.info("Fan-out started: eventId={}, postId={}, authorId={}",
+                envelope.eventId(), event.postId(), event.userId());
 
         List<Long> followerIds = followerClient.getFollowerIds(event.userId());
-        int inserted = feedWriter.fanOut(event, followerIds);
+        int inserted = feedWriter.fanOut(envelope.eventId(), event, followerIds);
 
         log.info("Fan-out complete: postId={}, followers={}, inserted={}",
                 event.postId(), followerIds.size(), inserted);

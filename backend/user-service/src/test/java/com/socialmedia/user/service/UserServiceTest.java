@@ -25,7 +25,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.kafka.core.KafkaTemplate;
+import com.socialmedia.user.outbox.OutboxWriter;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -38,13 +38,13 @@ class UserServiceTest {
     private FollowRepository followRepository;
 
     @Mock
-    private KafkaTemplate<String, Object> kafkaTemplate;
+    private OutboxWriter outboxWriter;
 
     private UserService userService;
 
     @BeforeEach
     void setUp() {
-        userService = new UserService(userRepository, followRepository, kafkaTemplate);
+        userService = new UserService(userRepository, followRepository, outboxWriter);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user(1L, "alice")));
         when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L, "bob")));
     }
@@ -57,7 +57,7 @@ class UserServiceTest {
     @Test
     void cannotFollowYourself() {
         assertThatThrownBy(() -> userService.follow(1L, 1L)).isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(followRepository, kafkaTemplate);
+        verifyNoInteractions(followRepository, outboxWriter);
     }
 
     @Test
@@ -67,7 +67,7 @@ class UserServiceTest {
         var result = userService.follow(1L, 2L);
 
         verify(followRepository).save(any(Follow.class));
-        verify(kafkaTemplate).send(eq("user-followed"), eq("1"), eq(new UserFollowedEvent(1L, 2L)));
+        verify(outboxWriter).append(eq("user-followed"), eq("1"), eq("user.followed"), eq(new UserFollowedEvent(1L, 2L)));
         assertThat(result.isFollowing()).isTrue();
     }
 
@@ -78,7 +78,7 @@ class UserServiceTest {
         userService.follow(1L, 2L);
 
         verify(followRepository, never()).save(any());
-        verify(kafkaTemplate, never()).send(anyString(), anyString(), any());
+        verify(outboxWriter, never()).append(anyString(), anyString(), anyString(), any());
     }
 
     @Test

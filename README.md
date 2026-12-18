@@ -91,7 +91,7 @@ Writes to users and posts are limited to 60 requests per minute per user. See [d
 
 - JWT authentication with httpOnly cookies
 - Fan-out on write for feed generation
-- Event-driven architecture with Kafka
+- Event-driven architecture with Kafka: a transactional outbox (no lost or phantom events), an envelope with `eventId` on every message, consumers that apply each event once, and dead-letter topics with a [replay runbook](docs/runbooks/dlt-replay.md). See [ADR 003](docs/adr/003-outbox-and-idempotency.md).
 - Redis caching for frequently accessed data
 - Cursor-based pagination for feeds
 - Image upload with MinIO (S3-compatible)

@@ -6,12 +6,12 @@ import com.socialmedia.user.dto.UserSummary;
 import com.socialmedia.user.entity.Follow;
 import com.socialmedia.user.entity.User;
 import com.socialmedia.user.exception.NotFoundException;
+import com.socialmedia.user.outbox.OutboxWriter;
 import com.socialmedia.user.repository.FollowRepository;
 import com.socialmedia.user.repository.UserRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,7 +24,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final FollowRepository followRepository;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final OutboxWriter outboxWriter;
 
     @Transactional(readOnly = true)
     public UserDto getMe(Long me) {
@@ -58,7 +58,7 @@ public class UserService {
         if (!followRepository.existsById(key)) {
             followRepository.save(new Follow(followerId, followeeId));
             // Keyed by follower: one user's follow events stay in order.
-            kafkaTemplate.send(USER_FOLLOWED_TOPIC, String.valueOf(followerId),
+            outboxWriter.append(USER_FOLLOWED_TOPIC, String.valueOf(followerId), "user.followed",
                     new UserFollowedEvent(followerId, followeeId));
             log.info("User {} followed {}", followerId, followeeId);
         }

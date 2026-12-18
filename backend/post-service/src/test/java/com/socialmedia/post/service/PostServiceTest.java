@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
 import com.socialmedia.post.dto.CreatePostRequest;
-import com.socialmedia.post.dto.PostCreatedEvent;
 import com.socialmedia.post.entity.Post;
 import com.socialmedia.post.exception.ForbiddenException;
 import com.socialmedia.post.exception.NotFoundException;
@@ -22,7 +21,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.kafka.core.KafkaTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class PostServiceTest {
@@ -31,7 +29,7 @@ class PostServiceTest {
     private PostRepository postRepository;
 
     @Mock
-    private KafkaTemplate<String, PostCreatedEvent> kafkaTemplate;
+    private PostWriter postWriter;
 
     @Mock
     private MinioClient minioClient;
@@ -40,7 +38,7 @@ class PostServiceTest {
 
     @BeforeEach
     void setUp() {
-        postService = new PostService(postRepository, kafkaTemplate, minioClient);
+        postService = new PostService(postRepository, postWriter, minioClient);
     }
 
     @Test

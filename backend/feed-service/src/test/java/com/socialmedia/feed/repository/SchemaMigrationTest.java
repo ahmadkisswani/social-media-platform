@@ -3,9 +3,11 @@ package com.socialmedia.feed.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.socialmedia.feed.dto.PostCreatedEvent;
+import com.socialmedia.feed.messaging.ProcessedEvents;
 import com.socialmedia.feed.service.FeedWriter;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.Test;
@@ -38,11 +40,16 @@ class SchemaMigrationTest {
 
     @Test
     void redeliveredEventDoesNotDuplicateFeedItems() {
-        FeedWriter writer = new FeedWriter(new JdbcTemplate(dataSource));
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        FeedWriter writer = new FeedWriter(jdbc, new ProcessedEvents(jdbc));
         PostCreatedEvent event = new PostCreatedEvent(10L, 1L, "hello", null, LocalDateTime.now());
+        UUID eventId = UUID.randomUUID();
 
-        assertThat(writer.fanOut(event, List.of(2L, 3L))).isEqualTo(2);
-        assertThat(writer.fanOut(event, List.of(2L, 3L))).isZero();
+        assertThat(writer.fanOut(eventId, event, List.of(2L, 3L))).isEqualTo(2);
+        assertThat(writer.fanOut(eventId, event, List.of(2L, 3L))).isZero();
+        // The same post under a new event id is still caught by the (user_id, post_id) key.
+        assertThat(writer.fanOut(UUID.randomUUID(), event, List.of(2L, 3L))).isZero();
         assertThat(feedItemRepository.count()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM processed_events", Integer.class)).isEqualTo(2);
     }
 }

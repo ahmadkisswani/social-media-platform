@@ -37,12 +37,16 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
         spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
-        spring.json.value.default.type: com.socialmedia.user.dto.UserRegisteredEvent
+        spring.json.value.default.type: com.socialmedia.user.dto.UserRegisteredEnvelope
         spring.json.use.type.headers: false
         spring.json.trusted.packages: "com.socialmedia.user.dto"
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      # The outbox stores events as JSON text, so the relay sends plain strings.
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
 
 jwt:
   public-key-path: ${JWT_PUBLIC_KEY_PATH:/app/keys/jwt-public.key}
